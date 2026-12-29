@@ -1,0 +1,57 @@
+const {spawn}=require('node:child_process')
+const {createInterface}=require('node:readline')
+const path=require('node:path')
+const fs=require('node:fs')
+const os=require('node:os')
+const sharp=require('sharp')
+let child,queue=[],previous=os.cpus(),lastImage='',image=''
+function start(){
+ const proc=spawn(path.join(__dirname,'DeckHost.exe'),[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+ child=proc
+ function stop(){
+  if(proc!==child)return
+  child=null
+  proc.kill()
+  for(const item of queue.splice(0)){clearTimeout(item.timer);item.reject(Error('Coletor encerrado'))}
+ }
+ proc.on('error',stop);proc.on('exit',stop);proc.stdin.on('error',stop)
+ createInterface({input:proc.stdout}).on('line',line=>{
+  if(proc!==child||!queue.length)return
+  const item=queue.shift();clearTimeout(item.timer)
+  try{const res=JSON.parse(line);if(res.error)throw Error(res.error);item.resolve(res)}catch(e){item.reject(e)}
+ })
+ return proc
+}
+function request(command){
+ if(!/^(snapshot|playpause|next|prev|mic|lock|restart|sleep|shutdown|wakepc|(seek|vol|out|bright)=\d{1,10})$/.test(command))return Promise.reject(Error('Comando desconhecido'))
+ return new Promise((resolve,reject)=>{
+  if(queue.length>=8)return reject(Error('Aguarde'))
+  const proc=child||start()
+  const timer=setTimeout(()=>proc.kill(),15000)
+  queue.push({resolve,reject,timer});proc.stdin.write(command+'\n')
+ })
+}
+function cpu(){
+ const now=os.cpus()
+ let total=0,idle=0
+ now.forEach(({times},i)=>{
+  const prev=previous[i]?.times||times
+  for(const k in times)total+=times[k]-prev[k]
+  idle+=times.idle-prev.idle
+ })
+ previous=now
+ return total>0?Math.max(0,Math.min(100,100*(1-idle/total))):null
+}
+async function snapshot(){
+ const {state}=await request('snapshot')
+ state.cpu=cpu()
+ if(lastImage!==state.artId){image='';lastImage=state.artId}
+ if(state.image){
+  try{image=(await sharp(Buffer.from(state.image,'base64')).resize(120,120).jpeg({quality:78}).toBuffer()).toString('base64')}catch{image=''}
+ }
+ delete state.image
+ const artKey=image?require('crypto').createHash('sha256').update(lastImage).digest('hex'):''
+ delete state.artId
+ return {state,art:image,artKey}
+}
+module.exports={snapshot,request}

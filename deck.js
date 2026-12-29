@@ -45,7 +45,7 @@ async function statusDeck(){
  const s=await (await fetch('/status',{cache:'no-store'})).json()
  if(first){layout=s.layout;go(0);first=false}
  $('#publish').hidden=false
- $('#linkstate').textContent=(s.online?'Diamond conectado por '+s.mode:'Aguardando o Diamond')+(s.live?' • PhoneBox ativo':' • Sem dados do PhoneBox')
+ $('#linkstate').textContent=(s.online?'Diamond conectado por '+s.mode:'Aguardando o Diamond')+(s.live?' • Agente ativo':' • Aguardando agente')
  }catch{$('#linkstate').textContent='Agente offline'}
 }
 async function publishDeck(){
@@ -55,7 +55,25 @@ async function publishDeck(){
  $('#result').textContent='Layout salvo no PC. O tablet recebe ao conectar.'
  }catch{$('#result').textContent='Não foi possível salvar o layout.'}
 }
-if(location.host==='127.0.0.1:18769'){statusDeck();setInterval(statusDeck,4000)}
+if(location.host==='127.0.0.1:18769'){
+ const panel=document.createElement('div')
+ panel.style='margin:18px 0 12px;padding-top:16px;border-top:1px solid #493762'
+ panel.innerHTML='<b>Controles do computador</b><div class="row" style="flex-wrap:wrap;margin:10px 0"></div><span role="status" class="muted">Os comandos do tablet usam o cabo USB.</span>'
+ $('footer').before(panel)
+ for(const [id,label] of Object.entries({wake:'Acender tablet',wakepc:'Acender notebook',down:'Tablet − volume',up:'Tablet + volume'})){
+  const b=document.createElement('button');b.textContent=label
+  b.onclick=async()=>{
+   b.disabled=true
+   try{const res=await fetch('/screen',{method:'POST',headers:{'Content-Type':'application/json','X-Deck-Action':id}})
+    panel.lastElementChild.textContent=await res.text()
+   }catch{panel.lastElementChild.textContent='Agente indisponível'}
+   finally{b.disabled=false}
+  }
+  panel.querySelector('.row').append(b)
+ }
+ $('footer').textContent='Os widgets da prévia usam dados ilustrativos. Os controles acima executam ações reais.'
+ statusDeck();setInterval(statusDeck,4000)
+}
 function go(i){page=i;render();editor()}
 function tick(){let d=new Date();document.querySelectorAll('.hour').forEach(e=>e.setAttribute('transform','rotate('+(30*d.getHours()+d.getMinutes()/2)+' 50 50)'));document.querySelectorAll('.minute').forEach(e=>e.setAttribute('transform','rotate('+6*d.getMinutes()+' 50 50)'))}
 function dim(){$('#screen').classList.toggle('dim')}
@@ -64,4 +82,5 @@ $('nav').innerHTML=pages.map((t,i)=>'<button title="'+t+'" aria-label="'+t+'" cl
 $('.bar').innerHTML='<img src="logo.svg" width="34" height="34" alt="">'+'<strong>DIAMOND <em>DECK</em></strong><b>'+pages[page]+'</b><span class="spacer"></span><span class="tag">DEMO</span>'+ic('usb')+ic('wifi')+'<button title="Modo noturno" onclick="dim()">'+ic('moon')+'</button>'
 $('#grid').innerHTML=content();tick()}
 go(0);resize();setInterval(()=>{tick();if(playing){if(++pos>=216)skip(1);if($('#seek')){$('#seek').value=pos;$('#pos').textContent=fmt(pos)}}},1000)
+
 

@@ -25,8 +25,11 @@ public class Deck extends Activity {
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   view=new Panel();setContentView(view);lastTouch=System.currentTimeMillis();
  }
- protected void onResume(){super.onResume();visible=true;restart();view.setSystemUiVisibility(1);view.post(ticker);}
- protected void onPause(){visible=false;view.removeCallbacks(ticker);if(link!=null)link.halt();super.onPause();}
+ final BroadcastReceiver restore=new BroadcastReceiver(){
+  public void onReceive(Context context,Intent intent){lastTouch=System.currentTimeMillis();view.removeCallbacks(ticker);view.post(ticker);}
+ };
+ protected void onResume(){super.onResume();visible=true;lastTouch=System.currentTimeMillis();registerReceiver(restore,new IntentFilter("br.diamond.deck.RESTORE_BRIGHTNESS"));restart();view.setSystemUiVisibility(1);view.post(ticker);}
+ protected void onPause(){visible=false;unregisterReceiver(restore);view.removeCallbacks(ticker);if(link!=null)link.halt();super.onPause();}
  public void onBackPressed(){if(page!=0){page=0;view.invalidate();}else super.onBackPressed();}
  void restart(){if(link!=null)link.halt();link=new Link(this);link.start();}
  void redraw(){if(view!=null)view.postInvalidate();}
@@ -191,7 +194,7 @@ public class Deck extends Activity {
     new Hit(x,y,228,197,"p5");return;
    }
    txt(time("EEEE"),x+15,y+73,19,white);txt(time("dd 'de' MMMM"),x+15,y+98,16,purple);
-   txt("Agenda do PhoneBox",x+15,y+145,16,soft);txt("Sem eventos recebidos",x+15,y+168,14,soft);new Hit(x,y,228,197,"p5");
+   txt("Agenda local",x+15,y+145,16,soft);txt("Sem eventos recebidos",x+15,y+168,14,soft);new Hit(x,y,228,197,"p5");
   }
   void calendar(){
    panel(78,60,468,406);cap("calendar",time("MMMM yyyy").toUpperCase(),78,60);
@@ -218,7 +221,7 @@ public class Deck extends Activity {
     int y=126+i*65;txt(names[i],97,y+23,17,white);boolean on=prefs.getBoolean(keys[i],i!=3);rect(462,y,57,30,15,on?0xff854ce9:line);p.setColor(white);c.drawCircle(on?504:477,y+15,11,p);new Hit(90,y-12,435,56,"set:"+keys[i]);}
    txt("Tela cheia  •  Horizontal",97,425,16,soft);
    panel(558,60,228,197);cap("usb","CONEXÃO",558,60);
-   txt(link.state,573,135,19,purple);txt(live()?"PhoneBox ativo":"Sem telemetria",573,163,15,soft);
+   txt(link.state,573,135,19,purple);txt(live()?"Diamond Deck ativo":"Sem telemetria",573,163,15,soft);
    btn(573,193,196,"Reconectar","reconnect");clock(558,269);
   }
   protected void onDraw(Canvas canvas){
@@ -280,7 +283,7 @@ public class Deck extends Activity {
     new AlertDialog.Builder(Deck.this).setTitle("Saída de áudio").setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int i){link.command("out="+i);}}).show();return;
    }
    if(cmd.matches("shutdown|restart|lock|sleep")){
-    if(!cmd.equals("lock")&&!d.optBoolean("allowPower")){message("Energia desativada no PhoneBox");return;}
+    if(!cmd.equals("lock")&&!d.optBoolean("allowPower")){message("Energia desativada no PC");return;}
     String label=cmd.equals("lock")?"Bloquear":cmd.equals("sleep")?"Suspender":cmd.equals("restart")?"Reiniciar":"Desligar";
     new AlertDialog.Builder(Deck.this).setMessage(label+" o computador agora?").setNegativeButton("Cancelar",null).setPositiveButton(label,new DialogInterface.OnClickListener(){public void onClick(DialogInterface dialog,int which){link.command(cmd);}}).show();return;
    }
@@ -288,3 +291,4 @@ public class Deck extends Activity {
   }
  }
 }
+

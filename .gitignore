@@ -17,3 +17,7 @@ device.txt
 wifi.txt
 layout.json
 .DS_Store
+Windows/bin/
+Windows/obj/
+*.pdb
+*.dll

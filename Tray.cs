@@ -15,8 +15,22 @@ class Tray : ApplicationContext {
  Process server;
  bool idle=false;
  static void Editor(){Process.Start("http://127.0.0.1:18769/");}
+ static string Control(string action){
+  var r=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:18769/screen");
+  r.Method="POST";r.Proxy=null;r.Timeout=8500;r.ContentLength=0;r.ContentType="application/json";
+  r.Headers["Origin"]="http://127.0.0.1:18769";r.Headers["X-Deck-Action"]=action;
+  using(var response=r.GetResponse())
+  using(var reader=new StreamReader(response.GetResponseStream()))return reader.ReadToEnd();
+ }
+ void Send(string action){
+  ThreadPool.QueueUserWorkItem(delegate(object unused){
+   try{Control(action);}
+   catch{icon.ShowBalloonTip(3500,"Diamond Deck","Verifique o agente, o cabo USB e o APK 0.2.0.",ToolTipIcon.Warning);}
+  });
+ }
  void StartAgent(){
-  var info=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs","node.exe"),"agent.cjs");
+  var bundled=Path.Combine(dir,"node.exe");
+  var info=new ProcessStartInfo(File.Exists(bundled)?bundled:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs","node.exe"),"agent.cjs");
   info.WorkingDirectory=dir;info.UseShellExecute=false;info.CreateNoWindow=true;
   var packages=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WinGet","Packages");
   if(Directory.Exists(packages))foreach(string folder in Directory.GetDirectories(packages,"Google.PlatformTools*")){
@@ -30,7 +44,11 @@ class Tray : ApplicationContext {
   Directory.CreateDirectory(data);
   var menu=new ContextMenuStrip();
   menu.Items.Add("Editor do Diamond Deck",null,delegate{Editor();});
-  menu.Items.Add("Configurar PhoneBox",null,delegate{Process.Start("http://127.0.0.1:8765/");});
+  menu.Items.Add("Acender tela do tablet (USB)",null,delegate{Send("wake");});
+  menu.Items.Add("Acender tela do notebook",null,delegate{Send("wakepc");});
+  menu.Items.Add("Tablet • aumentar volume",null,delegate{Send("up");});
+  menu.Items.Add("Tablet • diminuir volume",null,delegate{Send("down");});
+  menu.Items.Add(new ToolStripSeparator());
   menu.Items.Add("Reconectar",null,delegate{StopAgent();StartAgent();});
   menu.Items.Add("Sair",null,delegate{ExitThread();});
   icon.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -50,7 +68,12 @@ class Tray : ApplicationContext {
   timer.Start();
  }
  protected override void ExitThreadCore(){timer.Stop();icon.Visible=false;icon.Dispose();StopAgent();base.ExitThreadCore();}
- [STAThread] static void Main(){
+ [STAThread] static void Main(string[] args){
+  if(args.Length==1 && args[0]=="--wake"){
+   try{Control("wake");}
+   catch{MessageBox.Show("Abra o Diamond Deck e conecte o tablet pelo USB.","Diamond Deck");}
+   return;
+  }
   bool first;using(var m=new Mutex(true,"Local\\DiamondDeckTray",out first)){
    if(!first){Editor();return;}
    Application.EnableVisualStyles();
