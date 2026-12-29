@@ -47,10 +47,50 @@ aside{flex:1;min-width:235px;padding:18px}aside button,aside select,aside input[
 .icon-picker button[aria-pressed=true]{background:#7742cc;outline:1px solid #bc93ff}
 .editor-group button:disabled{opacity:.4;cursor:default}
 .screen-actions{margin-top:8px}
+#screen{background:linear-gradient(125deg,var(--side),var(--bg));color:var(--ink)}
+#screen button,#screen select{color:var(--ink)}
+#screen nav button.on,#screen .primary,#screen .controls .play{color:white}
+#screen[data-appearance=light] .bar svg,#screen[data-appearance=light] .accent{color:var(--accent)}
+#screen[data-appearance=light] .tag,#screen[data-appearance=light] .cap{color:var(--soft)}
+#screen[data-appearance=light] .theme-option{color:var(--ink);background:var(--side)}
+.appearance-select{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:14px}
+.appearance-select select{background:var(--side);border:1px solid var(--line);padding:5px 12px}
+#screen nav{background:var(--side);border-color:var(--line);justify-content:flex-start;gap:3px}
+#screen nav button{height: min(49px,calc((460px - 33px)/12));padding:3px;flex:0 1 auto;color:var(--soft)}
+#screen nav button.on,#screen .primary{background:var(--active);color:white;box-shadow:none}
+#screen .bar svg,#screen .accent,#screen .bar strong em,#screen .cap svg{color:var(--accent)}
+#screen .bar button{background:var(--card);width:40px;height:40px;border-radius:12px}
+#screen .bar button.on{background:var(--active)}
+#screen .bar button.on svg{color:white}
+#screen .big i,#screen .temp,#screen .temp svg,#screen .weather svg{color:var(--soft)}
+#screen .tile,#screen .widget-add{background:var(--card);color:var(--ink);border-color:var(--line)}
+#screen .tile svg{color:var(--accent)}
+#screen .widget-move,#screen .widget-delete{background:var(--side);color:var(--ink);border-color:var(--accent)}
+#screen .settings-right input[type=number],#screen select{background:var(--side);color:var(--ink);border-color:var(--line)}
+#screen .controls .play svg,#screen .chosen svg{color:white}
+#screen .track{background:var(--track)}
+#screen article{background:var(--card);border-color:var(--line)}
+#screen .cap,#screen small,#screen .muted{color:var(--soft)}
+#screen .entry,#screen .weather,#screen .bar b{border-color:var(--line)}
+#screen .track{background:var(--line)}
+#screen .track div{background:linear-gradient(90deg,var(--active),var(--accent))}
+#screen input[type=range],#screen input[type=checkbox]{accent-color:var(--accent)}
+#screen .controls .play,#screen .chosen{background:var(--active);color:white}
+.theme-options{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:15px}
+.theme-option{height:145px;text-align:left;border:2px solid var(--line);background:var(--bg);color:#faf7ff;padding:9px}
+.theme-option[aria-pressed=true]{border-color:var(--accent)}
+.theme-sample{height:70px;border-radius:8px;padding:7px;display:grid;grid-template-columns:18px 1fr;grid-template-rows:1fr 1fr;gap:5px;margin-bottom:9px}
+.theme-sample i:first-child{grid-row:span 2;border-radius:4px}
+.theme-sample i:not(:first-child){border-radius:4px}
+.settings-right{display:grid;grid-template-rows:216px 178px;gap:12px}
+.settings-right article{padding:15px}
+.settings-right button{width:100%;margin-top:12px;background:var(--side);border:1px solid var(--line)}
+.settings-right input[type=number]{width:100%;background:var(--side);color:white;border:1px solid var(--line);border-radius:8px;padding:6px;margin-top:9px}
 </style>
 <main><header><div><h1>Diamond Deck</h1><small>Prévia interativa para o Multilaser Diamond</small></div><button onclick="document.getElementById('frame').requestFullscreen()">Tela cheia</button></header>
 <div id="wrap"><div id="frame"><div id="screen"><nav></nav><section><div class="bar"></div><div id="grid"></div></section><div hidden id="note"></div></div></div>
 <aside><h2>Editor do PC</h2><p class="muted" id="linkstate">Prévia local. Abra o editor pelo aplicativo da bandeja para enviar o layout ao tablet.</p><div id="editor"></div><div id="publish" hidden><button class="primary" onclick="publishDeck()">Enviar ao Diamond</button><p style="margin-top:10px" class="muted" id="result" role="status"></p></div></aside></div>
 <footer class="muted">Demonstração • Dados ilustrativos. Os controles simulam ações e não alteram o computador.</footer></main>
 <script src="icons.js"></script>
+<script src="themes.js"></script>
 <script src="deck.js"></script></html>

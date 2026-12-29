@@ -6,7 +6,7 @@ using System.IO;
 using System.IO.Compression;
 
 class Setup {
-    static string Destination = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Diamond Deck","0.2.0");
+    static string Destination = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Diamond Deck","0.3.0");
     static void Shortcut(Environment.SpecialFolder location,string name,string args,string key) {
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic link=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(location),name+".lnk"));
@@ -42,7 +42,7 @@ class Setup {
                 MessageBox.Show("Use Sair no menu da bandeja do Diamond Deck antes de instalar.","Diamond Deck");
                 return 1;
             }
-            if(MessageBox.Show("Instalar Diamond Deck 0.2.0 neste perfil? O programa inclui o agente local e o APK. O pareamento USB requer ADB.","Diamond Deck",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 1;
+            if(MessageBox.Show("Instalar Diamond Deck 0.3.0 neste perfil? O programa inclui o agente local e o APK. O pareamento USB requer ADB.","Diamond Deck",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 1;
             Extract(Destination);
             Shortcut(Environment.SpecialFolder.Programs,"Diamond Deck","",null);
             Shortcut(Environment.SpecialFolder.Programs,"Acender Diamond","--wake","Ctrl+Alt+D");

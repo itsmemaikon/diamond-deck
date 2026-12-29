@@ -25,7 +25,7 @@ class Tray : ApplicationContext {
  void Send(string action){
   ThreadPool.QueueUserWorkItem(delegate(object unused){
    try{Control(action);}
-   catch{icon.ShowBalloonTip(3500,"Diamond Deck","Verifique o agente, o cabo USB e o APK 0.2.0.",ToolTipIcon.Warning);}
+   catch{icon.ShowBalloonTip(3500,"Diamond Deck","Verifique o agente, o cabo USB e o APK 0.3.0.",ToolTipIcon.Warning);}
   });
  }
  void StartAgent(){

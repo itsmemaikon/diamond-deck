@@ -41,6 +41,6 @@ module.exports=async function quota(){
     ]))
    }
   })
-  write({id:1,method:'initialize',params:{clientInfo:{name:'diamond_deck',title:'Diamond Deck',version:'0.2.0'}}})
+  write({id:1,method:'initialize',params:{clientInfo:{name:'diamond_deck',title:'Diamond Deck',version:'0.3.0'}}})
  })
 }

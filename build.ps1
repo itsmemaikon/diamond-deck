@@ -4,6 +4,8 @@ function Check-Step { if ($LASTEXITCODE -ne 0) {throw "Falha na compilação: $L
 New-Item -ItemType Directory -Force res/drawable | Out-Null
 node assets.cjs
 Check-Step
+node theme-build.cjs
+Check-Step
 $private=Join-Path $env:LOCALAPPDATA 'DiamondDeck'
 New-Item -ItemType Directory -Force $private,build/classes,res/drawable | Out-Null
 if(!(Test-Path "$private/sign.p12")){
@@ -16,7 +18,7 @@ tools/aapt2.exe compile --dir res -o build/res.zip
 Check-Step
 tools/aapt2.exe link -I tools/android.jar --manifest AndroidManifest.xml --java build -o build/base.apk build/res.zip
 Check-Step
-javac --release 7 -encoding UTF-8 -cp "tools/android.jar;tools/json.jar;tools/nacl.jar" -d build/classes build/br/diamond/deck/R.java (Get-ChildItem src/*.java).FullName
+javac --release 7 -encoding UTF-8 -cp "tools/android.jar;tools/json.jar;tools/nacl.jar" -d build/classes build/br/diamond/deck/R.java build/ThemePalette.java (Get-ChildItem src/*.java).FullName
 Check-Step
 jar cf build/code.jar -C build/classes .
 java -cp tools/r8.jar com.android.tools.r8.D8 --lib tools/android.jar --min-api 15 --output build build/code.jar tools/nacl.jar

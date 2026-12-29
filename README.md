@@ -1,17 +1,26 @@
 <p align="center"><img src="logo.png" width="104" alt="Diamond Deck"></p>
 
-# Diamond Deck 0.2.0
+# Diamond Deck 0.3.0
+
+## Personalização e navegação
+
+- O menu lateral mostra somente as telas criadas no editor. A engrenagem no canto direito do cabeçalho abre as configurações.
+- Há seis temas disponíveis em Configurações · Tema do aplicativo. A escolha fica salva no tablet.
+- Em **Aparência**, escolha Sistema, Claro ou Escuro. Sistema é o padrão e acompanha a configuração de aparência do Android. Quando o Android antigo não informa essa preferência, o aplicativo usa o modo escuro.
+- A rotação automática vem ativa com intervalo de 15 segundos. Em Configurações · Rotação, é possível pausar ou ajustar o intervalo entre 3 e 3600 segundos. Tocar na tela reinicia a contagem. A rotação fica pausada enquanto as configurações estão abertas.
+- A prévia do editor permite experimentar os temas e a rotação. Essas preferências ficam no navegador. Para personalizar o tablet, use a engrenagem no próprio aplicativo.
+
+[Baixar Diamond Deck 0.3.0](https://github.com/itsmemaikon/diamond-deck/releases/tag/v0.3.0)
 
 Painel de controle nativo para tablets Android antigos. O Windows coleta as métricas e processa as imagens. O tablet desenha os widgets e envia os toques. Esta versão funciona sem o PhoneBox.
 
-[Baixar a versão 0.2.0](https://github.com/itsmemaikon/diamond-deck/releases/tag/v0.2.0)
 
 ![Prévia ilustrativa do editor](inicio.png)
 
 ## Instalação
 
 1. No Windows x64 (Windows 10 2004 ou posterior), instale [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) pelo WinGet com `winget install Google.PlatformTools`. Use apenas um tablet de confiança com a depuração USB habilitada.
-2. Execute DiamondDeck-0.2.0-Setup.exe. O instalador por usuário inclui o agente, o APK, Node e o runtime do coletor. O executável Windows é local e não tem assinatura Authenticode. Confira SHA256-0.2.0.txt.
+2. Execute DiamondDeck-0.3.0-Setup.exe. O instalador por usuário inclui o agente, o APK, Node e o runtime do coletor. O executável Windows é local e não tem assinatura Authenticode. Confira SHA256-0.3.0.txt.
 3. Feche a versão anterior pelo menu da bandeja antes de instalar. Na pasta instalada, abra o PowerShell 7, conecte o tablet por USB e execute `./Pair.ps1`. Confirme o identificador. Para atualizar a partir da versão 0.1, repita o procedimento para instalar o novo APK e manter o perfil. O APK precisa da mesma chave de assinatura.
 4. Abra DiamondDeck.exe. Dê dois cliques no ícone da bandeja para acessar o [editor local](http://127.0.0.1:18769/). Crie uma tela, escolha o nome e o ícone, adicione os widgets e clique em **Enviar ao Diamond**. Os widgets da prévia usam dados ilustrativos. Os controles de tela e volume do tablet são reais.
 

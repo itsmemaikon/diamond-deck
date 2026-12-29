@@ -188,7 +188,7 @@ function connect(host,port,mode){
  })
  })
 }
-const allowed=['index.html','deck.js','icons.js','logo.svg']
+const allowed=['index.html','deck.js','icons.js','themes.js','logo.svg']
 const web=http.createServer((req,res)=>{
  if(req.headers.host!=='127.0.0.1:18769'){res.writeHead(403);return res.end()}
  const f=req.url==='/'?'index.html':req.url.slice(1)

@@ -1,10 +1,13 @@
 package br.diamond.deck;
 import android.app.*;
 import android.content.*;
+import android.content.res.Configuration;
 import android.os.*;
 import android.graphics.*;
 import android.view.*;
 import android.widget.Toast;
+import android.widget.EditText;
+import android.text.InputType;
 import android.util.Base64;
 import org.json.*;
 import java.util.*;
@@ -18,7 +21,7 @@ public class Deck extends Activity {
  Bitmap cover;String art="";
  int page=0,ptr=0;
  int[][] history=new int[2][36];
- long lastSample=0,lastTouch=0,packetReceivedAt=0;
+ long lastSample=0,lastTouch=0,packetReceivedAt=0,lastRotation=0;
  boolean visible;
  public void onCreate(Bundle b){
   super.onCreate(b);prefs=getSharedPreferences("deck",0);
@@ -28,22 +31,54 @@ public class Deck extends Activity {
  final BroadcastReceiver restore=new BroadcastReceiver(){
   public void onReceive(Context context,Intent intent){lastTouch=System.currentTimeMillis();view.removeCallbacks(ticker);view.post(ticker);}
  };
- protected void onResume(){super.onResume();visible=true;lastTouch=System.currentTimeMillis();registerReceiver(restore,new IntentFilter("br.diamond.deck.RESTORE_BRIGHTNESS"));restart();view.setSystemUiVisibility(1);view.post(ticker);}
+ protected void onResume(){super.onResume();visible=true;lastTouch=System.currentTimeMillis();lastRotation=SystemClock.elapsedRealtime();page=8;registerReceiver(restore,new IntentFilter("br.diamond.deck.RESTORE_BRIGHTNESS"));restart();view.setSystemUiVisibility(1);view.post(ticker);}
  protected void onPause(){visible=false;unregisterReceiver(restore);view.removeCallbacks(ticker);if(link!=null)link.halt();super.onPause();}
- public void onBackPressed(){if(page!=0){page=0;view.invalidate();}else super.onBackPressed();}
+ public void onBackPressed(){if(page==7){page=8;lastRotation=SystemClock.elapsedRealtime();view.invalidate();}else super.onBackPressed();}
  void restart(){if(link!=null)link.halt();link=new Link(this);link.start();}
  void redraw(){if(view!=null)view.postInvalidate();}
  void message(final String s){runOnUiThread(new Runnable(){public void run(){Toast.makeText(Deck.this,s,Toast.LENGTH_SHORT).show();}});}
  Runnable ticker=new Runnable(){public void run(){
   if(!visible)return;
+  long elapsed=SystemClock.elapsedRealtime();
+  int count=Math.max(1,view.arr("screens").length());
+  if(page==8&&prefs.getBoolean("rotate",true)&&count>1&&elapsed-lastRotation>=rotationSeconds()*1000L){
+   view.customPage=(view.customPage+1)%count;lastRotation=elapsed;
+  }
   int h=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
   boolean night=prefs.getBoolean("night",true)&&(h>=22||h<6);
   boolean idle=prefs.getBoolean("dim",true)&&(d.optBoolean("locked")||d.optBoolean("idle")||!link.ready)&&System.currentTimeMillis()-lastTouch>30000;
   WindowManager.LayoutParams l=getWindow().getAttributes();
   float v=idle?.08f:night?.32f:-1f;
   if(l.screenBrightness!=v){l.screenBrightness=v;getWindow().setAttributes(l);}
-  view.invalidate();view.postDelayed(this,view.showClockSeconds?1000:10000);
+  view.invalidate();view.postDelayed(this,1000);
  }};
+ int rotationSeconds(){return Math.max(3,Math.min(3600,prefs.getInt("seconds",15)));}
+ boolean lightAppearance(){
+  int mode=prefs.getInt("appearance",0);
+  if(mode!=0)return mode==1;
+  int night=getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+  return night==Configuration.UI_MODE_NIGHT_NO;
+ }
+ final String[] appearanceNames={"Sistema","Claro","Escuro"};
+ void chooseAppearance(){
+  new AlertDialog.Builder(this).setTitle("Aparência").setSingleChoiceItems(appearanceNames,prefs.getInt("appearance",0),
+   new DialogInterface.OnClickListener(){public void onClick(DialogInterface dialog,int which){
+    prefs.edit().putInt("appearance",which).commit();dialog.dismiss();view.invalidate();
+   }}).setNegativeButton("Cancelar",null).show();
+ }
+ void chooseInterval(){
+  final EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_NUMBER);
+  input.setText(""+rotationSeconds());input.selectAll();
+  final AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Intervalo em segundos")
+   .setView(input).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",null).create();
+  dialog.setOnShowListener(new DialogInterface.OnShowListener(){public void onShow(DialogInterface ignored){
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener(){public void onClick(View v){
+    try{int n=Integer.parseInt(input.getText().toString());if(n<3||n>3600)throw new NumberFormatException();
+     prefs.edit().putInt("seconds",n).commit();lastRotation=SystemClock.elapsedRealtime();dialog.dismiss();view.invalidate();
+    }catch(NumberFormatException e){input.setError("Informe de 3 a 3600 segundos");}
+   }});
+  }});dialog.show();
+ }
  boolean live(){return link!=null&&link.ready&&d.optBoolean("live");}
  void update(final JSONObject data){
   final String k=data.optString("artKey","");
@@ -76,7 +111,16 @@ public class Deck extends Activity {
  String ms(int n){n=Math.max(0,n/1000);return n/60+":"+(n%60<10?"0":"")+n%60;}
  final String[] titles={"Início","Hardware","Multimídia","Atalhos","IA","Agenda","Jogos","Configurações","Meu painel"};
  class Panel extends View {
-  final int white=0xfffaf7ff,soft=0xffb8afcc,purple=0xffc393ff,pink=0xffe28aff,line=0xff3b304f,card=0xff1b1629;
+  int white=0xfffaf7ff,bg,side,card,line,purple,pink,soft,active,track,success,warning,danger;
+  boolean lightMode;
+  void palette(){
+   int index=Math.max(0,Math.min(ThemePalette.COLORS.length-1,prefs.getInt("theme",0)));
+   boolean light=lightMode=lightAppearance();
+   int[] a=light?ThemePalette.LIGHT[index]:ThemePalette.COLORS[index];
+   white=light?0xff171522:0xfffaf7ff;
+   bg=a[0];side=a[1];card=a[2];line=a[3];purple=a[4];pink=a[5];soft=a[6];active=a[7];
+   track=a[8];success=a[9];warning=a[10];danger=a[11];
+  }
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
   Canvas c;
   HashMap<String,Bitmap> icons=new HashMap<String,Bitmap>();
@@ -103,20 +147,25 @@ public class Deck extends Activity {
   }
   void txt(String s,float x,float y,int size,int col){text(s,x,y,size,col,false,780-x);}
   void icon(String key,float x,float y,float n){
+   icon(key,x,y,n,purple);
+  }
+  void icon(String key,float x,float y,float n,int tint){
    Bitmap im=icons.get(key);
    if(im==null){int id=getResources().getIdentifier(key.equals("logo")?key:"i_"+key,"drawable",getPackageName());if(id==0)return;im=BitmapFactory.decodeResource(getResources(),id);icons.put(key,im);}
-   p.setAlpha(255);c.drawBitmap(im,null,new RectF(x,y,x+n,y+n),p);
+   p.setStyle(Paint.Style.FILL);p.setAlpha(255);
+   if(!key.equals("logo"))p.setColorFilter(new PorterDuffColorFilter(tint,PorterDuff.Mode.SRC_IN));
+   c.drawBitmap(im,null,new RectF(x,y,x+n,y+n),p);p.setColorFilter(null);
   }
   void panel(int x,int y,int w,int h){rect(x,y,w,h,15,line);rect(x+1,y+1,w-2,h-2,14,card);}
   void cap(String i,String s,int x,int y){
    icon(i,x+15,y+14,21);text(s,x+43,y+31,14,white,true,180);
   }
   void btn(int x,int y,int w,String name,String cmd){
-   rect(x,y,w,43,10,0xff34264d);text(name,x+12,y+28,16,white,false,w-20);new Hit(x,y,w,43,cmd);
+   rect(x,y,w,43,10,line);rect(x+1,y+1,w-2,41,9,card);text(name,x+12,y+28,16,white,false,w-20);new Hit(x,y,w,43,cmd);
   }
   void bar(int x,int y,int w,float f,String cmd){
    if(down!=null&&down.cmd.equals(cmd)&&drag>=0)f=drag;
-   f=Math.min(1,Math.max(0,f));rect(x,y-3,w,6,3,0xff493c61);rect(x,y-3,w*f,6,3,purple);
+   f=Math.min(1,Math.max(0,f));rect(x,y-3,w,6,3,track);rect(x,y-3,w*f,6,3,purple);
    if(cmd.length()>0){p.setColor(purple);c.drawCircle(x+w*f,y,7,p);new Hit(x-5,y-19,w+10,38,cmd);}
   }
   void metric(int x,int y,int index){
@@ -130,13 +179,13 @@ public class Deck extends Activity {
     if(i==0)path.moveTo(a,b);else path.lineTo(a,b);
    }
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.4f);p.setColor(gpu?pink:purple);c.drawPath(path,p);
-   path.lineTo(x+211,y+162);path.lineTo(x+15,y+162);path.close();p.setStyle(Paint.Style.FILL);p.setColor(gpu?0x29ec86ff:0x308e55ff);c.drawPath(path,p);
+   path.lineTo(x+211,y+162);path.lineTo(x+15,y+162);path.close();p.setStyle(Paint.Style.FILL);p.setColor(gpu?pink:purple);p.setAlpha(lightMode?28:48);c.drawPath(path,p);p.setAlpha(255);
    txt("Histórico",x+15,y+184,13,soft);txt("agora",x+176,y+184,13,soft);new Hit(x,y,228,197,"p1");
   }
   JSONArray arr(String k){JSONArray a=d.optJSONArray(k);return a==null?new JSONArray():a;}
   void clock(int x,int y){
    panel(x,y,228,197);float a=x+69,b=y+69;
-   p.setColor(0xff935be4);c.drawCircle(a,b,53,p);p.setColor(0xff130e20);c.drawCircle(a,b,51,p);
+   p.setColor(purple);c.drawCircle(a,b,53,p);p.setColor(bg);c.drawCircle(a,b,51,p);
    c.save();c.translate(a,b);
    for(int i=0;i<12;i++){stroke(0,-46,0,i%3==0?-38:-42,2,soft);c.rotate(30);}
    Calendar t=local();int m=t.get(Calendar.MINUTE);
@@ -163,7 +212,7 @@ public class Deck extends Activity {
   void media(int x,int y){
    panel(x,y,468,197);
    if(cover!=null&&live()){p.setAlpha(255);c.drawBitmap(cover,null,new RectF(x+15,y+13,x+93,y+91),p);}
-   else{rect(x+15,y+13,78,78,10,0xff382052);icon("music_2",x+34,y+32,39);}
+   else{rect(x+15,y+13,78,78,10,side);icon("music_2",x+34,y+32,39);}
    text("MÍDIA DO PC",x+109,y+31,13,purple,true,260);
    text(live()?str("title","Nenhuma mídia"):"Aguardando PC",x+109,y+60,22,white,true,335);
    text(live()?str("artist",""):"",x+109,y+83,16,soft,false,335);
@@ -172,8 +221,8 @@ public class Deck extends Activity {
    bar(x+66,y+114,325,total==0?0:at/(float)total,total>0&&d.optBoolean("seek")?"seek":"");
    String[] imgs={"skip_back",d.optBoolean("playing")?"pause":"play","skip_forward"};
    for(int i=0;i<3;i++){
-    int a=x+14+i*54;if(i==1)rect(a,y+137,46,46,23,0xff793fde);
-    icon(imgs[i],a+10,y+147,26);new Hit(a,y+135,49,51,new String[]{"prev","playpause","next"}[i]);
+    int a=x+14+i*54;if(i==1)rect(a,y+137,46,46,23,active);
+    icon(imgs[i],a+10,y+147,26,i==1?0xfffaf7ff:purple);new Hit(a,y+135,49,51,new String[]{"prev","playpause","next"}[i]);
    }
    icon("volume_2",x+222,y+148,24);bar(x+260,y+160,132,d.optInt("vol")/100f,"vol");
    txt(num("vol","%"),x+404,y+165,15,white);
@@ -192,7 +241,7 @@ public class Deck extends Activity {
    int left=x+47,right=x+width-23,top=y+54,bottom=y+height-52;
    for(int i=0;i<3;i++){int row=top+(bottom-top)*i/2;stroke(left,row,right,row,1,line);txt((100-i*50)+"%",x+9,row+4,11,soft);}
    JSONArray samples=arr("performanceHistory");
-   int[] colors={purple,pink,0xff72e5ce};String[] names={"CPU","GPU","RAM"};
+   int[] colors={purple,pink,success};String[] names={"CPU","GPU","RAM"};
    if(!live()||samples.length()<2)text(live()?"Coletando amostras…":"Sem conexão com o PC",left,(top+bottom)/2,14,soft,false,right-left);
    else for(int series=0;series<3;series++){
     float px=0,py=0;int previousAge=-1;
@@ -316,17 +365,11 @@ public class Deck extends Activity {
   boolean customNavigation(){return arr("screens").length()>0;}
   void customScreen(){
    JSONArray screens=arr("screens");
-   if(screens.length()==0){for(int i=0;i<6;i++)widget(i+4,78+240*(i%3),60+209*(i/3));return;}
+   if(screens.length()==0){for(int i=0;i<5;i++)widget(i+4,78+240*(i%3),60+209*(i/3));return;}
    customPage=Math.min(customPage,screens.length()-1);
    JSONObject screen=screens.optJSONObject(customPage);
    if(screen==null)return;
-   rect(308,5,240,50,8,0xff0d0a15);
-   text(screen.optString("name"),310,37,18,white,true,226);
-   if(screens.length()>1){
-    btn(550,8,55,"‹","screen-prev");
-    btn(615,8,55,"›","screen-next");
-    txt((customPage+1)+"/"+screens.length(),681,36,16,soft);
-   }
+   if(screens.length()>1)txt((customPage+1)+"/"+screens.length(),650,36,16,soft);
    JSONArray tiles=screen.optJSONArray("widgets");
    if(tiles==null||tiles.length()==0){txt("Adicione widgets no editor do PC",95,114,18,soft);return;}
    for(int i=0;i<tiles.length();i++){
@@ -407,8 +450,8 @@ public class Deck extends Activity {
      }
      if(alert==null){text(alerts==null?"INMET indisponível":"Sem aviso ativo do INMET",left,y+104,17,white,true,available);return;}
      String level=alert.optString("level");
-     int warning=level.equalsIgnoreCase("Grande Perigo")?0xffff8798:level.equalsIgnoreCase("Perigo")?0xffffac75:0xffffdc80;
-     text(alert.optString("title"),left,y+103,21,warning,true,available);
+     int severity=level.equalsIgnoreCase("Grande Perigo")?danger:warning;
+     text(alert.optString("title"),left,y+103,21,severity,true,available);
      text(level+" · INMET",left,y+134,15,white,false,available);
      if(activeCount>1)txt("+"+(activeCount-1)+" aviso(s) ativo(s)",left,y+163,14,soft);
      return;
@@ -487,8 +530,8 @@ public class Deck extends Activity {
   }
   void processHeader(int x,int width,String title,boolean ram){
    boolean selected=sortProcessesByRam==ram;
-   rect(x,282,width,48,10,selected?0xff49336d:0xff302641);
-   txt(title+(selected?" ↓":""),x+12,312,17,selected?white:soft);
+   rect(x,282,width,48,10,selected?active:line);
+   txt(title+(selected?" ↓":""),x+12,312,17,selected?0xfffaf7ff:white);
    new Hit(x,282,width,48,ram?"sort-ram":"sort-cpu");
   }
   void audio(int x,int y){
@@ -512,7 +555,7 @@ public class Deck extends Activity {
    Calendar cal=local();int today=cal.get(5);cal.set(5,1);int offset=cal.get(Calendar.DAY_OF_WEEK)-1;
    for(int i=0;i<7;i++)txt("DSTQQSS".substring(i,i+1),114+i*64,144,17,purple);
    for(int i=1;i<=cal.getActualMaximum(5);i++){int n=i+offset-1,x=109+(n%7)*64,y=191+n/7*48;
-    if(i==today)rect(x-12,y-29,44,42,12,0xff793fde);txt(""+i,x,y,19,white);}
+    if(i==today)rect(x-12,y-29,44,42,12,active);txt(""+i,x,y,19,i==today?0xfffaf7ff:white);}
    agenda(558,60);panel(558,269,228,197);cap("cloud_sun","JOINVILLE",558,269);
    for(int i=1;i<5;i++){JSONArray f=arr("days").optJSONArray(i);if(f!=null){int y=301+i*31;icon(f.optInt(2)>=51?"cloud_rain":"cloud_sun",572,y-17,20);txt(f.optString(0),601,y,15,white);txt(f.optString(1),691,y,15,purple);}}
    txt("Open-Meteo",573,455,12,soft);
@@ -547,41 +590,59 @@ public class Deck extends Activity {
     p.setTextAlign(Paint.Align.LEFT);new Hit(x,y,228,height,shortcutCommands[i]);}
   }
   void settings(){
-   panel(78,60,468,406);cap("settings_2","PREFERÊNCIAS",78,60);
-   String[] names={"Iniciar com o tablet","Reduzir brilho em repouso","Modo noturno • 22h às 6h","Aceitar Wi-Fi após parear por USB"};
-   String[] keys={"boot","dim","night","wifi"};
-   for(int i=0;i<4;i++){
-    int y=126+i*65;txt(names[i],97,y+23,17,white);boolean on=prefs.getBoolean(keys[i],i!=3);rect(462,y,57,30,15,on?0xff854ce9:line);p.setColor(white);c.drawCircle(on?504:477,y+15,11,p);new Hit(90,y-12,435,56,"set:"+keys[i]);}
-   txt("Tela cheia  •  Horizontal",97,425,16,soft);
-   panel(558,60,228,197);cap("usb","CONEXÃO",558,60);
-   txt(link.state,573,135,19,purple);txt(live()?"Diamond Deck ativo":"Sem telemetria",573,163,15,soft);
-   btn(573,193,196,"Reconectar","reconnect");clock(558,269);
+   panel(78,60,468,406);cap("lightbulb","TEMA DO APLICATIVO",78,60);
+   int chosen=prefs.getInt("theme",0);
+   for(int i=0;i<ThemePalette.NAMES.length;i++){
+    int x=93+(i%3)*149,y=117+(i/3)*159;int[] colors=ThemePalette.COLORS[i];
+    rect(x,y,139,145,12,i==chosen?purple:line);
+    rect(x+2,y+2,135,141,11,colors[0]);
+    rect(x+10,y+12,119,73,8,colors[1]);
+    rect(x+16,y+19,20,59,5,colors[7]);
+    rect(x+42,y+19,80,26,5,colors[2]);
+    rect(x+42,y+51,80,26,5,colors[2]);
+    rect(x+48,y+26,42,4,2,colors[4]);
+    text(ThemePalette.NAMES[i],x+10,y+109,17,0xfffaf7ff,true,119);
+    if(i==chosen)txt("Selecionado",x+10,y+132,13,0xffe5cfff);
+    new Hit(x,y,139,145,"theme:"+i);
+   }
+   btn(93,423,435,"Aparência: "+appearanceNames[prefs.getInt("appearance",0)],"appearance");
+   panel(558,60,228,216);cap("rotate_cw","ROTAÇÃO",558,60);
+   boolean rotate=prefs.getBoolean("rotate",true);
+   txt(rotate?"Automática ativa":"Automática pausada",574,133,16,white);
+   btn(574,149,196,rotate?"Pausar rotação":"Ativar rotação","rotate");
+   btn(574,213,196,"Intervalo: "+rotationSeconds()+" s","interval");
+   panel(558,288,228,178);cap("settings_2","PREFERÊNCIAS",558,288);
+   btn(574,341,196,"Ajustes do tablet","tablet-prefs");
+   txt(link==null?"Sem conexão":link.state,574,410,16,soft);
+   btn(574,416,196,"Reconectar","reconnect");
   }
   protected void onDraw(Canvas canvas){
-   super.onDraw(canvas);c=canvas;c.drawColor(0xff0d0a15);c.scale(getWidth()/800f,getHeight()/480f);hits.clear();showClockSeconds=false;
-   rect(0,0,64,480,0,0xff151021);
-   if(customNavigation()){
-    if(page!=7)page=8;
-    int count=arr("screens").length();
-    customPage=Math.min(customPage,count-1);
-    int start=customPage/8*8;
-    for(int i=start;i<Math.min(start+8,count);i++){
-     int y=5+52*(i-start);
-     if(page==8&&i==customPage)rect(7,y,50,49,11,0xff8040e2);
-     JSONObject item=arr("screens").optJSONObject(i);
-     int index=item==null?8:item.optInt("icon",8);
-     icon(nav[Math.max(0,Math.min(nav.length-1,index))],20,y+12,25);
-     new Hit(2,y,60,51,"custom-"+i);
-    }
-    icon(nav[7],20,433,25);
-    new Hit(2,420,60,56,"p7");
-   }else for(int i=0;i<9;i++){int y=5+52*i;if(page==i)rect(7,y,50,49,11,0xff8040e2);icon(nav[i],20,y+12,25);new Hit(2,y,60,51,"p"+i);}
+   super.onDraw(canvas);c=canvas;palette();c.drawColor(bg);c.scale(getWidth()/800f,getHeight()/480f);hits.clear();showClockSeconds=false;
+   p.setStyle(Paint.Style.FILL);p.setColor(white);
+   p.setShader(new LinearGradient(64,0,720,420,side,bg,Shader.TileMode.CLAMP));
+   c.drawRect(64,0,800,480,p);p.setShader(null);
+   rect(0,0,64,480,0,side);stroke(63,0,63,480,1,line);
+   if(page!=7)page=8;
+   int count=Math.max(1,arr("screens").length());
+   customPage=Math.max(0,Math.min(customPage,count-1));
+   int step=Math.min(52,470/count);
+   for(int i=0;i<count;i++){
+    int y=5+step*i;
+    if(page==8&&i==customPage)rect(7,y,50,step-3,10,active);
+    JSONObject item=arr("screens").optJSONObject(i);
+    int index=item==null?8:item.optInt("icon",8);
+    int size=Math.min(25,step-8);
+    icon(nav[Math.max(0,Math.min(nav.length-1,index))],32-size/2,y+(step-size)/2,size,page==8&&i==customPage?0xfffaf7ff:purple);
+    new Hit(2,y,60,step,"custom-"+i);
+   }
    icon("logo",77,8,44);text("DIAMOND",129,38,19,white,true,103);text("DECK",228,38,19,purple,true,62);stroke(296,19,296,42,1,line);
-   text(titles[page],311,38,18,white,true,220);
+   String title=page==7?"Configurações":arr("screens").optJSONObject(customPage)==null?"Meu painel":arr("screens").optJSONObject(customPage).optString("name","Meu painel");
+   text(title,311,38,18,white,true,240);
    if(link!=null){
     String status=link.ready?(live()?link.state:"Sem dados"):link.state;
-    text(status,563,37,15,live()?purple:soft,false,153);icon(link.state.equals("Wi-Fi")?"wifi":"usb",714,18,23);icon("moon",757,18,23);new Hit(548,0,250,58,"p7");
+    text(status,563,37,15,live()?purple:soft,false,150);icon(link.state.equals("Wi-Fi")?"wifi":"usb",714,18,23);
    }
+   rect(750,8,43,43,12,page==7?active:card);icon("settings",760,18,23,page==7?0xfffaf7ff:purple);new Hit(746,4,54,52,"settings");
    switch(page){
     case 0:widget(0,78,60);widget(1,318,60);widget(2,558,60);media(78,269);widget(3,558,269);break;
     case 1:metric(78,60,0);metric(318,60,1);memory(558,60);processTable();break;
@@ -601,13 +662,13 @@ public class Deck extends Activity {
   }
   public boolean onTouchEvent(MotionEvent e){
    float x=e.getX()*800/getWidth(),y=e.getY()*480/getHeight();int act=e.getActionMasked();lastTouch=System.currentTimeMillis();
+   lastRotation=SystemClock.elapsedRealtime();
    if(act==0){downX=x;downY=y;down=null;for(Hit h:hits)if(h.r.contains(x,y))down=h;}
    if(down!=null&&down.slider()){drag=Math.max(0,Math.min(1,(x-down.r.left-5)/(down.r.width()-10)));invalidate();}
    if(act==1){
     if(down!=null&&down.slider()){int n=Math.round(drag*(down.cmd.equals("seek")?d.optInt("dur"):100));link.command(down.cmd+"="+n);}
     else if(Math.abs(x-downX)>90&&Math.abs(y-downY)<70){
-     if(customNavigation()&&page==8)action(x<downX?"screen-next":"screen-prev");
-     else if(!customNavigation())page=(page+(x<downX?1:8))%9;
+     if(page==8)action(x<downX?"screen-next":"screen-prev");
     }
     else if(down!=null&&down.r.contains(x,y))action(down.cmd);
    }
@@ -615,8 +676,33 @@ public class Deck extends Activity {
    return true;
   }
   void action(final String cmd){
+   if(cmd.equals("settings")){
+    page=page==7?8:7;lastRotation=SystemClock.elapsedRealtime();invalidate();return;
+   }
+   if(cmd.startsWith("theme:")){
+    int n=Integer.parseInt(cmd.substring(6));
+    if(n>=0&&n<ThemePalette.NAMES.length)prefs.edit().putInt("theme",n).commit();
+    invalidate();return;
+   }
+   if(cmd.equals("rotate")){
+    prefs.edit().putBoolean("rotate",!prefs.getBoolean("rotate",true)).commit();
+    lastRotation=SystemClock.elapsedRealtime();invalidate();return;
+   }
+   if(cmd.equals("interval")){chooseInterval();return;}
+   if(cmd.equals("appearance")){chooseAppearance();return;}
+   if(cmd.equals("tablet-prefs")){
+    final String[] names={"Iniciar com o tablet","Reduzir brilho em repouso","Modo noturno • 22h às 6h","Aceitar Wi-Fi após parear por USB"};
+    final String[] keys={"boot","dim","night","wifi"};boolean[] checked=new boolean[4];
+    for(int i=0;i<4;i++)checked[i]=prefs.getBoolean(keys[i],i!=3);
+    new AlertDialog.Builder(Deck.this).setTitle("Ajustes do tablet").setMultiChoiceItems(names,checked,new DialogInterface.OnMultiChoiceClickListener(){
+     public void onClick(DialogInterface dialog,int i,boolean value){
+      action("set:"+keys[i]);
+      if(dialog instanceof AlertDialog)((AlertDialog)dialog).getListView().setItemChecked(i,prefs.getBoolean(keys[i],i!=3));
+     }
+    }).setPositiveButton("Concluir",null).show();return;
+   }
    if(cmd.startsWith("custom-")){
-    customPage=Integer.parseInt(cmd.substring(7));page=8;invalidate();return;
+    customPage=Integer.parseInt(cmd.substring(7));page=8;lastRotation=SystemClock.elapsedRealtime();invalidate();return;
    }
    if(cmd.equals("screen-prev")||cmd.equals("screen-next")){
     int count=arr("screens").length();
@@ -626,7 +712,7 @@ public class Deck extends Activity {
    if(cmd.equals("sort-cpu")||cmd.equals("sort-ram")){
     sortProcessesByRam=cmd.equals("sort-ram");invalidate();return;
    }
-   if(cmd.matches("p[0-8]")){page=cmd.charAt(1)-48;return;}
+   if(cmd.matches("p[0-8]"))return;
    if(cmd.equals("reconnect")){restart();return;}
    if(cmd.startsWith("set:")){
     String k=cmd.substring(4);boolean value=!prefs.getBoolean(k,!k.equals("wifi"));
