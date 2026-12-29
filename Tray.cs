@@ -45,6 +45,7 @@ class Tray : ApplicationContext {
   var menu=new ContextMenuStrip();
   menu.Items.Add("Editor do Diamond Deck",null,delegate{Editor();});
   menu.Items.Add("Acender tela do tablet (USB)",null,delegate{Send("wake");});
+  menu.Items.Add("Apagar tela do tablet (USB)",null,delegate{Send("screenoff");});
   menu.Items.Add("Acender tela do notebook",null,delegate{Send("wakepc");});
   menu.Items.Add("Tablet • aumentar volume",null,delegate{Send("up");});
   menu.Items.Add("Tablet • diminuir volume",null,delegate{Send("down");});

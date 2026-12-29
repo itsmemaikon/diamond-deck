@@ -4,6 +4,20 @@ const path=require('node:path')
 const fs=require('node:fs')
 const os=require('node:os')
 const sharp=require('sharp')
+const execFile=require('node:util').promisify(require('node:child_process').execFile)
+let diskRates=new Map(),diskRateCheck=0
+function refreshDiskRates(){
+ if(Date.now()-diskRateCheck<10000)return
+ diskRateCheck=Date.now()
+ const query='@(Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk -ErrorAction Stop | Select-Object Name,DiskReadBytesPersec,DiskWriteBytesPersec) | ConvertTo-Json -Compress'
+ execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',query],{windowsHide:true,timeout:15000})
+  .then(({stdout})=>{
+   const rows=[JSON.parse(stdout)].flat()
+   diskRates=new Map(rows.filter(row=>/^[A-Z]:$/i.test(row.Name)).map(row=>[
+    row.Name.toUpperCase(),{read:row.DiskReadBytesPersec,write:row.DiskWriteBytesPersec}
+   ]))
+  }).catch(()=>{diskRates.clear()})
+}
 let child,queue=[],previous=os.cpus(),lastImage='',image=''
 function start(){
  const proc=spawn(path.join(__dirname,'DeckHost.exe'),[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
@@ -44,7 +58,14 @@ function cpu(){
 }
 async function snapshot(){
  const {state}=await request('snapshot')
+ if(state.disks?.some(disk=>disk.read==null)){
+  refreshDiskRates()
+  state.disks=state.disks.map(disk=>disk.read==null?{...disk,...diskRates.get(disk.name.toUpperCase())}:disk)
+ }
  state.cpu=cpu()
+ state.ramTotal=os.totalmem()
+ state.ramUsed=Math.max(0,state.ramTotal-os.freemem())
+ state.uptimeSeconds=Math.floor(os.uptime())
  if(lastImage!==state.artId){image='';lastImage=state.artId}
  if(state.image){
   try{image=(await sharp(Buffer.from(state.image,'base64')).resize(120,120).jpeg({quality:78}).toBuffer()).toString('base64')}catch{image=''}

@@ -17,6 +17,7 @@ class Program {
     static Dictionary<int,(string name,double ms)> previous=new();
     static long last;
     static object[] processes=[];
+    static object[] processesByRam=[];
     static string[] outputs=[];
     static int cycle;
     static int? brightness;
@@ -35,8 +36,12 @@ class Program {
         }catch{}
         return null;
     }
-    static readonly string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DiamondDeck");
+    static readonly string data=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA")
+        ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DiamondDeck");
     [DllImport("user32.dll")] static extern bool LockWorkStation();
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window,StringBuilder text,int capacity);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
     [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate,bool force,bool disable);
     static bool PowerAllowed => File.Exists(Path.Combine(data,"enable-power.txt"));
@@ -56,19 +61,34 @@ class Program {
     static void Processes(){
         var now=Environment.TickCount64;
         var next=new Dictionary<int,(string name,double ms)>();
-        var sums=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
+        var sums=new Dictionary<string,(double? cpu,long? ram)>(StringComparer.OrdinalIgnoreCase);
         foreach(var proc in Process.GetProcesses()){
-            using(proc)try{
+            using(proc){
                 if(proc.Id==0)continue;
-                var name=proc.ProcessName;
-                double ms=proc.TotalProcessorTime.TotalMilliseconds;
-                next[proc.Id]=(name,ms);
-                if(previous.TryGetValue(proc.Id,out var old)&&old.name==name&&now>last)
-                    sums[name]=sums.GetValueOrDefault(name)+Math.Max(0,ms-old.ms)*100/(now-last)/Environment.ProcessorCount;
-            }catch{}
+                string name;
+                try{name=proc.ProcessName;}catch{continue;}
+                var (cpu,ram)=sums.GetValueOrDefault(name);
+                try{
+                    double ms=proc.TotalProcessorTime.TotalMilliseconds;
+                    next[proc.Id]=(name,ms);
+                    if(previous.TryGetValue(proc.Id,out var old)&&old.name==name&&now>last&&ms>=old.ms)
+                        cpu=(cpu??0)+(ms-old.ms)*100/(now-last)/Environment.ProcessorCount;
+                }catch{}
+                try{ram=(ram??0)+proc.WorkingSet64;}catch{}
+                if(cpu.HasValue||ram.HasValue)sums[name]=(cpu,ram);
+            }
         }
-        processes=sums.OrderByDescending(p=>p.Value).Take(5).Select(p=>new object[]{p.Key,Math.Round(p.Value,1)}).ToArray();
+        processes=TopProcesses(false);
+        processesByRam=TopProcesses(true);
         previous=next;last=now;
+
+        object[] TopProcesses(bool byRam) => sums
+            .Where(p=>byRam?p.Value.ram.HasValue:p.Value.cpu.HasValue)
+            .OrderByDescending(p=>byRam?p.Value.ram:p.Value.cpu)
+            .ThenBy(p=>p.Key,StringComparer.OrdinalIgnoreCase)
+            .Take(4)
+            .Select(p=>new object?[]{p.Key,p.Value.cpu is double cpu?Math.Round(cpu,1):null,p.Value.ram})
+            .ToArray();
     }
     static float? Read(IHardware hw,SensorType type,params string[] names){
         var sensors=hw.Sensors.Where(s=>s.SensorType==type&&s.Value.HasValue&&float.IsFinite(s.Value.Value)
@@ -81,6 +101,13 @@ class Program {
     }
     static async Task Snapshot(){
         var s=new Dictionary<string,object?> {["allowPower"]=PowerAllowed,["playing"]=false,["seek"]=false,["ms"]=0,["dur"]=0,["title"]="",["artist"]="",["mic"]=null,["vol"]=null,["outputs"]=Array.Empty<string>(),["output"]=-1,["bright"]=null};
+        var window=GetForegroundWindow();
+        if(window!=IntPtr.Zero){
+            GetWindowThreadProcessId(window,out uint pid);
+            var title=new StringBuilder(96);
+            GetWindowText(window,title,title.Capacity);
+            s["foreground"]=new {pid,title=title.ToString()};
+        }
         foreach(var hw in hardware.Hardware)try{
             hw.Update();
             if(hw.HardwareType==HardwareType.Cpu){
@@ -98,6 +125,8 @@ class Program {
         if(cycle%12==0)brightness=MonitorBrightness();
         s["bright"]=brightness;
         s["procs"]=processes;
+        s["procsRam"]=processesByRam;
+        s["disks"]=Disks.Read();
         try{
             using var devices=new MMDeviceEnumerator();
             using var speaker=devices.GetDefaultAudioEndpoint(DataFlow.Render,Role.Multimedia);
@@ -113,18 +142,20 @@ class Program {
         }catch{}
         if(cycle++%40==0){
             try{s["events"]=Events();}catch{s["events"]=Array.Empty<object>();}
+            try{s["todayEvents"]=Events(true);}catch{s["todayEvents"]=Array.Empty<object>();}
         }
         try{await Media(s);}catch{manager=null;}
         Write(new {state=s});
     }
-    static object[] Events(){
+    static object[] Events(bool todayOnly=false){
         var file=Path.Combine(data,"agenda.ics");
         if(!File.Exists(file)||new FileInfo(file).Length>4_000_000)return [];
         var cal=Ical.Net.Calendar.Load(File.ReadAllText(file));
         if(cal==null)return [];
         var today=DateTime.Now;
         return cal.Events.Where(e=>e.DtStart!=null).Select(e=>new{t=e.DtStart!.AsUtc.ToLocalTime(),e.Summary})
-         .Where(e=>e.t>=today).OrderBy(e=>e.t).Take(2).Select(e=>new[]{e.t.ToString("dd/MM HH:mm"),e.Summary??"Evento"}).ToArray();
+         .Where(e=>e.t>=today&&(!todayOnly||e.t.Date==today.Date)).OrderBy(e=>e.t).Take(todayOnly?4:2)
+         .Select(e=>new[]{e.t.ToString(todayOnly?"HH:mm":"dd/MM HH:mm"),e.Summary??"Evento"}).ToArray();
     }
     static async Task Media(Dictionary<string,object?> s){
         manager??=await Manager.RequestAsync();

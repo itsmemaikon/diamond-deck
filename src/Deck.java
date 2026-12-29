@@ -18,7 +18,7 @@ public class Deck extends Activity {
  Bitmap cover;String art="";
  int page=0,ptr=0;
  int[][] history=new int[2][36];
- long lastSample=0,lastTouch=0;
+ long lastSample=0,lastTouch=0,packetReceivedAt=0;
  boolean visible;
  public void onCreate(Bundle b){
   super.onCreate(b);prefs=getSharedPreferences("deck",0);
@@ -42,7 +42,7 @@ public class Deck extends Activity {
   WindowManager.LayoutParams l=getWindow().getAttributes();
   float v=idle?.08f:night?.32f:-1f;
   if(l.screenBrightness!=v){l.screenBrightness=v;getWindow().setAttributes(l);}
-  view.invalidate();view.postDelayed(this,10000);
+  view.invalidate();view.postDelayed(this,view.showClockSeconds?1000:10000);
  }};
  boolean live(){return link!=null&&link.ready&&d.optBoolean("live");}
  void update(final JSONObject data){
@@ -54,7 +54,7 @@ public class Deck extends Activity {
   }
   final Bitmap decoded=img;
   runOnUiThread(new Runnable(){public void run(){
-   d=data;
+   d=data;packetReceivedAt=SystemClock.elapsedRealtime();
    if(k.length()==0){cover=null;art="";}
    if(decoded!=null){cover=decoded;art=k;}
    if(bytes.length()>0&&cover!=null&&link.ready)link.command("art");
@@ -82,7 +82,8 @@ public class Deck extends Activity {
   HashMap<String,Bitmap> icons=new HashMap<String,Bitmap>();
   ArrayList<Hit> hits=new ArrayList<Hit>();
   Hit down;float downX,downY,drag=-1;
-  String[] nav={"layout_dashboard","cpu","music_2","grid_2x2","brain_circuit","calendar_days","gamepad_2","settings_2","panels_top_left"};
+  String[] nav={"layout_dashboard","cpu","music_2","grid_2x2","brain_circuit","calendar_days","gamepad_2","settings_2","panels_top_left",
+   "microchip","monitor","headphones","mic","speaker","volume_2","cloud_sun","lightbulb","globe","keyboard","code_xml","lock","power","wifi","usb"};
   Panel(){super(Deck.this);setFocusable(true);}
   class Hit {
    RectF r; String cmd;
@@ -144,7 +145,9 @@ public class Deck extends Activity {
    stroke(x+15,y+132,x+213,y+132,1,line);
    JSONArray day=arr("days").optJSONArray(0);
    icon(day!=null&&day.optInt(2)>=51?"cloud_rain":"cloud_sun",x+14,y+148,30);
-   text(str("weather","—"),x+51,y+174,25,white,true,73);txt("Joinville",x+131,y+158,16,white);
+   JSONObject conditions=d.optJSONObject("conditions");
+   text(str("weather","—"),x+51,y+174,25,white,true,73);
+   text(conditions==null?"Joinville":conditions.optString("city"),x+131,y+158,16,white,false,82);
    txt(day!=null?day.optString(1):"—",x+131,y+179,14,soft);new Hit(x,y,228,197,"p5");
   }
   void ai(int x,int y){
@@ -176,9 +179,317 @@ public class Deck extends Activity {
    txt(num("vol","%"),x+404,y+165,15,white);
   }
   void widget(int slot,int x,int y){
-   switch(arr("layout").optInt(slot,new int[]{0,1,2,3,5,4,0,1,2,3}[slot])){
-    case 0:metric(x,y,0);break;case 1:metric(x,y,1);break;case 2:clock(x,y);break;case 3:ai(x,y);break;case 4:audio(x,y);break;default:agenda(x,y);
+   drawWidget(arr("layout").optInt(slot,new int[]{0,1,2,3,5,4,0,1,2,3}[slot]),x,y);
+  }
+  void drawWidget(int type,int x,int y){
+   switch(type){
+    case 0:metric(x,y,0);break;case 1:metric(x,y,1);break;case 2:clock(x,y);break;case 3:ai(x,y);break;case 4:audio(x,y);break;case 6:memory(x,y);break;
+    case 10:performanceHistory(x,y,468,197);break;case 11:uptime(x,y);break;default:agenda(x,y);
    }
+  }
+  void performanceHistory(int x,int y,int width,int height){
+   panel(x,y,width,height);cap("cpu",width>=468?"HISTÓRICO DE DESEMPENHO":"HISTÓRICO",x,y);
+   int left=x+47,right=x+width-23,top=y+54,bottom=y+height-52;
+   for(int i=0;i<3;i++){int row=top+(bottom-top)*i/2;stroke(left,row,right,row,1,line);txt((100-i*50)+"%",x+9,row+4,11,soft);}
+   JSONArray samples=arr("performanceHistory");
+   int[] colors={purple,pink,0xff72e5ce};String[] names={"CPU","GPU","RAM"};
+   if(!live()||samples.length()<2)text(live()?"Coletando amostras…":"Sem conexão com o PC",left,(top+bottom)/2,14,soft,false,right-left);
+   else for(int series=0;series<3;series++){
+    float px=0,py=0;int previousAge=-1;
+    for(int i=0;i<samples.length();i++){
+     JSONArray sample=samples.optJSONArray(i);
+     if(sample==null||sample.isNull(series+1)){previousAge=-1;continue;}
+     int age=sample.optInt(0);
+     float cx=right-(right-left)*Math.min(300,Math.max(0,age))/300f;
+     float cy=bottom-(bottom-top)*sample.optInt(series+1)/100f;
+     if(previousAge>=0&&previousAge-age<=25)stroke(px,py,cx,cy,2,colors[series]);
+     px=cx;py=cy;previousAge=age;
+    }
+   }
+   txt("5 min atrás",left,bottom+19,12,soft);txt("Agora",right-35,bottom+19,12,soft);
+   for(int i=0;i<3;i++)txt(names[i],x+width/2-65+i*49,bottom+41,14,colors[i]);
+  }
+  void uptime(int x,int y){
+   panel(x,y,228,197);cap("monitor","TEMPO LIGADO",x,y);
+   long seconds=d.optLong("uptimeSeconds",-1);
+   if(!live()||seconds<0){txt("Sem leitura do PC",x+16,y+104,17,soft);return;}
+   long days=seconds/86400,hours=seconds/3600%24,minutes=seconds/60%60;
+   String duration=days>0?days+"d "+hours+"h":hours+"h "+minutes+"min";
+   text(duration,x+15,y+101,34,white,true,197);
+   if(days>0)txt(minutes+" min",x+16,y+131,17,purple);
+   txt("Desde a inicialização",x+16,y+161,15,soft);txt("do Windows",x+16,y+180,15,soft);
+  }
+  void systemOverview(int x,int y,int width,int height){
+   panel(x,y,width,height);cap("cpu",width>=468?"SISTEMA E DESEMPENHO":"SISTEMA",x,y);
+   double total=d.optDouble("ramTotal",0),used=d.optDouble("ramUsed",-1);
+   double[] values={d.optDouble("cpu"),d.optDouble("gpu"),total>0&&used>=0?used*100/total:Double.NaN};
+   String[] names={"CPU","GPU","RAM"};
+   Locale pt=new Locale("pt","BR");
+   String[] details={num("ct"," °C"),num("gt"," °C"),live()&&total>0&&used>=0?String.format(pt,width>=468?"%.1f / %.1f GiB":"%.1f / %.1f",used/1073741824.0,total/1073741824.0):"—"};
+   int column=(width-28)/3,middle=y+(height-197)/2;
+   for(int i=0;i<3;i++){
+    int left=x+15+i*column;
+    double value=values[i];
+    boolean available=live()&&!Double.isNaN(value)&&!Double.isInfinite(value);
+    txt(names[i],left,middle+72,15,soft);
+    text(available?Math.round(value)+"%":"—",left,middle+115,width>=468?34:20,white,true,column-6);
+    bar(left,middle+135,column-10,available?(float)(value/100):0,"");
+    text(details[i],left,middle+164,width>=468?15:11,soft,false,column-5);
+   }
+  }
+  void diskWidget(int type,int unit,int x,int y,int width,int height){
+   panel(x,y,width,height);
+   cap("monitor",type==13?"ESPAÇO EM DISCO":"ATIVIDADE DO DISCO",x,y);
+   String name=unit==0?"Sistema":String.valueOf((char)('A'+unit-1))+":";
+   JSONObject disk=null;
+   JSONArray list=arr("disks");
+   for(int i=0;i<list.length();i++){
+    JSONObject candidate=list.optJSONObject(i);
+    if(candidate!=null&&(unit==0?candidate.optBoolean("system"):name.equals(candidate.optString("name")))){disk=candidate;break;}
+   }
+   if(!live()||disk==null){txt(name,x+16,y+66,16,purple);txt("Unidade indisponível",x+16,y+103,16,soft);return;}
+   txt(disk.optString("name",name),x+16,y+62,16,purple);
+   if(type==13){
+    long total=disk.optLong("total"),free=disk.optLong("free"),used=Math.max(0,total-free);
+    float usage=total>0?used/(float)total:0;
+    text(Math.round(usage*100)+"%",x+16,y+109,32,white,true,width-32);
+    bar(x+16,y+126,width-32,usage,"");
+    txt(diskSize(used)+" usados",x+16,y+155,15,white);
+    txt(diskSize(free)+" livres",x+16,y+179,15,soft);
+   }else{
+    int half=(width-32)/2;
+    txt("Leitura",x+16,y+106,14,soft);
+    txt("Gravação",x+16+half,y+106,14,soft);
+    text(diskRate(disk,"read"),x+16,y+141,16,white,true,half-5);
+    text(diskRate(disk,"write"),x+16+half,y+141,16,white,true,half-5);
+   }
+  }
+  String diskSize(long bytes){return String.format(new Locale("pt","BR"),"%.1f GiB",bytes/1073741824.0);}
+  String diskRate(JSONObject disk,String key){
+   if(disk.isNull(key))return "—";
+   double bytes=disk.optDouble(key);
+   return String.format(new Locale("pt","BR"),bytes>=1048576?"%.1f MiB/s":"%.1f KiB/s",bytes/(bytes>=1048576?1048576:1024));
+  }
+  int customPage=0;
+  boolean showClockSeconds;
+  final String[] clockCities={"São Paulo","Manaus","Buenos Aires","Nova York","Los Angeles","Lisboa","Londres","Paris","Joanesburgo","Dubai","Tóquio","Sydney"};
+  void timeWidget(int type,int option,int x,int y,int width,int height){
+   panel(x,y,width,height);
+   cap(type==19?"calendar_days":"calendar_days",type==17?"RELÓGIO DIGITAL":type==18?"RELÓGIOS MUNDIAIS":"AGENDA DO DIA",x,y);
+   if(type==17){
+    boolean seconds=option==1;
+    showClockSeconds|=seconds;
+    SimpleDateFormat format=new SimpleDateFormat(seconds?"HH:mm:ss":"HH:mm",Locale.US);
+    long now=System.currentTimeMillis();
+    if(live()&&d.has("clockOffset")){
+     now=d.optLong("now",now)+SystemClock.elapsedRealtime()-packetReceivedAt-d.optInt("clockOffset")*60000L;
+     format.setTimeZone(TimeZone.getTimeZone("UTC"));
+    }
+    text(format.format(new Date(now)),x+16,y+height/2+17,seconds&&width<300?36:48,white,true,width-32);
+    txt("Horário local",x+16,y+height/2+45,15,soft);
+    return;
+   }
+   int row=0;
+   if(type==18){
+    JSONArray times=arr("worldTimes");
+    for(int i=0;i<clockCities.length&&row<4;i++){
+     if((option&(1<<i))==0)continue;
+     int lineY=y+66+row*32;
+     text(clockCities[i],x+16,lineY,16,white,false,width-91);
+     txt(live()?times.optString(i,"—"):"—",x+width-68,lineY,17,purple);
+     row++;
+    }
+    if(row==0)txt("Escolha cidades no editor",x+16,y+76,15,soft);
+   }else{
+    JSONArray events=arr("todayEvents");
+    for(int i=0;live()&&i<events.length()&&row<4;i++){
+     JSONArray event=events.optJSONArray(i);
+     if(event==null)continue;
+     int lineY=y+66+row*32;
+     txt(event.optString(0),x+16,lineY,16,purple);
+     text(event.optString(1),x+77,lineY,16,white,false,width-94);
+     row++;
+    }
+    if(row==0)txt(live()?"Sem próximos eventos hoje":"Sem conexão com o PC",x+16,y+76,15,soft);
+   }
+  }
+  boolean customNavigation(){return arr("screens").length()>0;}
+  void customScreen(){
+   JSONArray screens=arr("screens");
+   if(screens.length()==0){for(int i=0;i<6;i++)widget(i+4,78+240*(i%3),60+209*(i/3));return;}
+   customPage=Math.min(customPage,screens.length()-1);
+   JSONObject screen=screens.optJSONObject(customPage);
+   if(screen==null)return;
+   rect(308,5,240,50,8,0xff0d0a15);
+   text(screen.optString("name"),310,37,18,white,true,226);
+   if(screens.length()>1){
+    btn(550,8,55,"‹","screen-prev");
+    btn(615,8,55,"›","screen-next");
+    txt((customPage+1)+"/"+screens.length(),681,36,16,soft);
+   }
+   JSONArray tiles=screen.optJSONArray("widgets");
+   if(tiles==null||tiles.length()==0){txt("Adicione widgets no editor do PC",95,114,18,soft);return;}
+   for(int i=0;i<tiles.length();i++){
+    JSONArray tile=tiles.optJSONArray(i);
+    if(tile==null)continue;
+    float w=240*tile.optInt(3)-12,h=209*tile.optInt(4)-12;
+    int type=tile.optInt(0);
+    if(type==10||type>=12){
+     int left=78+240*tile.optInt(1),top=60+209*tile.optInt(2);
+     if(type==10)performanceHistory(left,top,(int)w,(int)h);
+     else if(type==12)systemOverview(left,top,(int)w,(int)h);
+     else if(type<=14)diskWidget(type,tile.optInt(5),left,top,(int)w,(int)h);
+     else if(type<=16)actionWidget(type,tile.optInt(5),left,top,(int)w,(int)h);
+     else if(type<=19)timeWidget(type,tile.optInt(5,type==18?161:0),left,top,(int)w,(int)h);
+     else if(type<=24)gameWidget(type,left,top,(int)w,(int)h);
+     else weatherWidget(type,tile.optInt(5),left,top,(int)w,(int)h);
+     continue;
+    }
+    float width=type==7||type==10?468:type==8||type==9?708:228;
+    float height=type==9?406:197;
+    float scale=Math.min(w/width,h/height);
+    float x=78+240*tile.optInt(1)+(w-width*scale)/2;
+    float y=60+209*tile.optInt(2)+(h-height*scale)/2;
+    int firstHit=hits.size();
+    c.save();c.translate(x,y);c.scale(scale,scale);
+    float sourceX=0,sourceY=0;
+    if(type==7)media(0,0);
+    else if(type==8){sourceX=78;sourceY=269;c.translate(-sourceX,-sourceY);processTable();}
+    else if(type==9){sourceX=78;sourceY=60;c.translate(-sourceX,-sourceY);shortcuts(tile.optInt(5,511));}
+    else drawWidget(type,0,0);
+    c.restore();
+    for(int j=firstHit;j<hits.size();j++){
+     RectF r=hits.get(j).r;
+     r.set(x+(r.left-sourceX)*scale,y+(r.top-sourceY)*scale,x+(r.right-sourceX)*scale,y+(r.bottom-sourceY)*scale);
+    }
+   }
+  }
+  String weatherValue(JSONObject source,String key,int decimals,String unit){
+   double value=source==null?Double.NaN:source.optDouble(key);
+   if(Double.isNaN(value)||Double.isInfinite(value))return "—";
+   return String.format(new Locale("pt","BR"),"%."+decimals+"f",value)+unit;
+  }
+  void weatherWidget(int type,int option,int x,int y,int width,int height){
+   String[] titles={"TEMPERATURA AGORA","NASCER E PÔR DO SOL","ÍNDICE UV","QUALIDADE DO AR","VENTO","UMIDADE","AVISO METEOROLÓGICO"};
+   panel(x,y,width,height);cap("cloud_sun",titles[type-25],x,y);
+   JSONObject conditions=d.optJSONObject("conditions");
+   JSONObject current=live()&&conditions!=null?conditions.optJSONObject("current"):null;
+   JSONObject air=live()&&conditions!=null?conditions.optJSONObject("air"):null;
+   int left=x+16,available=width-32;
+   text(type==30&&option==1?"Sensor interno":conditions==null?"Clima e ambiente":conditions.optString("city"),left,y+63,14,soft,false,available);
+   String value="",detail="";
+   switch(type){
+    case 25:value=weatherValue(current,"temperature_2m",0," °C");detail="Sensação · "+weatherValue(current,"apparent_temperature",0," °C");break;
+    case 26:
+     JSONArray sun=live()&&conditions!=null?conditions.optJSONArray("sun"):null;
+     value=sun==null?"—":sun.optString(0,"—").replace("null","—")+" / "+sun.optString(1,"—").replace("null","—");
+     detail="Nascer do sol / pôr do sol";break;
+    case 27:value=weatherValue(current,"uv_index",1,"");detail="Pico hoje · "+weatherValue(current==null?null:conditions,"uvMax",1,"");break;
+    case 28:
+     value="AQI "+weatherValue(air,"us_aqi",0,"");
+     text("PM2,5 "+weatherValue(air,"pm2_5",0,"")+" · PM10 "+weatherValue(air,"pm10",0,""),left,y+139,14,soft,false,available);
+     text("O₃ "+weatherValue(air,"ozone",0,"")+" · NO₂ "+weatherValue(air,"nitrogen_dioxide",0,"")+" µg/m³",left,y+164,14,soft,false,available);break;
+    case 29:
+     int direction=current==null?-1:current.optInt("wind_direction_10m",-1);
+     String[] compass={"N","NE","L","SE","S","SO","O","NO"};
+     value=(direction>=0?compass[(int)Math.round(direction/45.0)%8]+" · ":"")+weatherValue(current,"wind_speed_10m",0," km/h");
+     detail="Rajadas · "+weatherValue(current,"wind_gusts_10m",0," km/h");break;
+    case 30:value=option==1?weatherValue(live()?d:null,"indoorHumidity",0,"%"):weatherValue(current,"relative_humidity_2m",0,"%");detail=option==1?"Última leitura do sensor":"Umidade relativa externa";break;
+    case 31:
+     JSONArray alerts=live()&&conditions!=null?conditions.optJSONArray("alerts"):null;
+     JSONObject alert=null;int activeCount=0;
+     if(alerts!=null)for(int i=0;i<alerts.length();i++){
+      JSONObject item=alerts.optJSONObject(i);
+      if(item!=null&&item.optLong("end")>=d.optLong("now",System.currentTimeMillis())){
+       if(alert==null)alert=item;
+       activeCount++;
+      }
+     }
+     if(alert==null){text(alerts==null?"INMET indisponível":"Sem aviso ativo do INMET",left,y+104,17,white,true,available);return;}
+     String level=alert.optString("level");
+     int warning=level.equalsIgnoreCase("Grande Perigo")?0xffff8798:level.equalsIgnoreCase("Perigo")?0xffffac75:0xffffdc80;
+     text(alert.optString("title"),left,y+103,21,warning,true,available);
+     text(level+" · INMET",left,y+134,15,white,false,available);
+     if(activeCount>1)txt("+"+(activeCount-1)+" aviso(s) ativo(s)",left,y+163,14,soft);
+     return;
+   }
+   text(value,left,y+111,width>=468?32:26,white,true,available);
+   text(detail,left,y+149,15,soft,false,available);
+  }
+  void gameWidget(int type,int x,int y,int width,int height){
+   String[] names={"FPS ATUAL","FRAMETIME","FPS MÉDIO","1% LOW","JOGO EM EXECUÇÃO"};
+   panel(x,y,width,height);cap("gamepad_2",names[type-20],x,y);
+   JSONObject game=live()?d.optJSONObject("game"):null;
+   if(game==null){txt("Aguardando captura",x+16,y+101,16,soft);txt("PresentMon no Windows",x+16,y+130,14,soft);return;}
+   if(type==24){
+    text(game.optString("title","—"),x+16,y+105,22,white,true,width-32);
+    txt("Sessão monitorada",x+16,y+138,14,soft);
+    return;
+   }
+   if(type!=21){
+    String key=type==20?"fps":type==22?"average":"low";
+    double value=game.optDouble(key);
+    text(Double.isNaN(value)?"—":String.format(new Locale("pt","BR"),"%.0f FPS",value),x+16,y+107,31,white,true,width-32);
+    txt(type==20?"Últimos quadros":type==22?"Média da captura":Double.isNaN(value)?"Aguardando 100 quadros":"1% mais lento",x+16,y+140,15,soft);
+    return;
+   }
+   JSONArray frames=game.optJSONArray("frames");
+   if(frames==null||frames.length()<2){txt("Coletando quadros…",x+16,y+101,16,soft);return;}
+   float left=x+45,right=x+width-16,top=y+58,bottom=y+height-41,max=16.7f;
+   for(int i=0;i<frames.length();i++)max=Math.max(max,(float)frames.optDouble(i,0));
+   for(int i=0;i<3;i++){
+    float row=top+(bottom-top)*i/2;
+    stroke(left,row,right,row,1,line);txt(""+Math.round(max*(2-i)/2),x+10,row+4,11,soft);
+   }
+   float dx=(right-left)/(frames.length()-1);
+   for(int i=1;i<frames.length();i++){
+    float py=bottom-(bottom-top)*(float)frames.optDouble(i-1,0)/max;
+    float cy=bottom-(bottom-top)*(float)frames.optDouble(i,0)/max;
+    stroke(left+(i-1)*dx,py,left+i*dx,cy,2,purple);
+   }
+   txt("Últimos "+frames.length()+" quadros · ms",left,bottom+25,13,soft);
+  }
+  void memory(int x,int y){
+   panel(x,y,228,197);
+   cap("microchip","MEMÓRIA RAM",x,y);
+   double total=d.optDouble("ramTotal",0),used=d.optDouble("ramUsed",-1);
+   boolean available=live()&&total>0&&used>=0;
+   float usage=available?(float)(used/total):0;
+   text(available?Math.round(100*usage)+"%":"—",x+15,y+89,42,white,true,195);
+   bar(x+16,y+117,195,usage,"");
+   String detail=available?String.format(new Locale("pt","BR"),"%.1f / %.1f GiB",used/1073741824.0,total/1073741824.0):"Sem leitura do PC";
+   txt(detail,x+16,y+156,17,soft);
+   txt("Em uso / total",x+16,y+179,13,soft);
+  }
+  boolean sortProcessesByRam=false;
+  void processTable(){
+   panel(78,269,708,197);
+   cap("cpu","PROCESSOS",78,269);
+   txt("Nome",95,328,14,soft);
+   processHeader(505,114,"CPU",false);
+   processHeader(629,140,"RAM",true);
+   stroke(94,336,770,336,1,line);
+   JSONArray rows=arr(sortProcessesByRam?"procsRam":"procs");
+   if(!live()||rows.length()==0){
+    txt(live()?"Aguardando amostra de processos":"Sem leitura do PC",95,370,17,soft);
+    return;
+   }
+   Locale pt=new Locale("pt","BR");
+   for(int i=0;i<4;i++){
+    JSONArray row=rows.optJSONArray(i);
+    if(row==null)break;
+    int y=357+i*29;
+    text(row.optString(0),95,y,17,white,false,395);
+    txt(row.isNull(1)?"—":String.format(pt,"%.1f%%",row.optDouble(1)),516,y,16,sortProcessesByRam?soft:purple);
+    txt(row.isNull(2)?"—":String.format(pt,"%.0f MiB",row.optDouble(2)/1048576.0),641,y,16,sortProcessesByRam?purple:soft);
+    if(i<3)stroke(94,y+7,770,y+7,1,line);
+   }
+  }
+  void processHeader(int x,int width,String title,boolean ram){
+   boolean selected=sortProcessesByRam==ram;
+   rect(x,282,width,48,10,selected?0xff49336d:0xff302641);
+   txt(title+(selected?" ↓":""),x+12,312,17,selected?white:soft);
+   new Hit(x,282,width,48,ram?"sort-ram":"sort-cpu");
   }
   void audio(int x,int y){
    panel(x,y,228,197);cap("headphones","ÁUDIO",x,y);
@@ -206,12 +517,34 @@ public class Deck extends Activity {
    for(int i=1;i<5;i++){JSONArray f=arr("days").optJSONArray(i);if(f!=null){int y=301+i*31;icon(f.optInt(2)>=51?"cloud_rain":"cloud_sun",572,y-17,20);txt(f.optString(0),601,y,15,white);txt(f.optString(1),691,y,15,purple);}}
    txt("Open-Meteo",573,455,12,soft);
   }
-  void shortcuts(){
-   String[] names={"Calculadora","Abrir Google","Editor do PC","Bloco + Calculadora","Alternar janelas","Bloquear PC","Suspender","Reiniciar","Desligar"};
-   String[] imgs={"grid_2x2","globe","code_xml","command","keyboard","lock","moon","rotate_cw","power"};
-   String[] cmds={"calc","site","editor","macro","keys","lock","sleep","restart","shutdown"};
-   for(int i=0;i<9;i++){int x=78+i%3*240,y=60+i/3*139;panel(x,y,228,127);icon(imgs[i],x+95,y+22,38);
-    p.setTextAlign(Paint.Align.CENTER);text(names[i],x+114,y+92,17,i>5&&!d.optBoolean("allowPower")?soft:white,true,222);p.setTextAlign(Paint.Align.LEFT);new Hit(x,y,228,127,cmds[i]);}
+  final String[] shortcutNames={"Calculadora","Abrir Google","Editor do PC","Bloco + Calculadora","Alternar janelas","Bloquear PC","Suspender","Reiniciar","Desligar",
+   "Abrir pasta","Abrir Bloco de Notas","Abrir WhatsApp","Abrir Spotify","Abrir Maps","Abrir e-mail","Abrir Calendário"};
+  final String[] shortcutIcons={"grid_2x2","globe","code_xml","command","keyboard","lock","moon","rotate_cw","power",
+   "panels_top_left","keyboard","globe","music_2","globe","globe","calendar_days"};
+  final String[] shortcutCommands={"calc","site","editor","macro","keys","lock","sleep","restart","shutdown",
+   "folder","notepad","whatsapp","spotify","maps","email","calendar"};
+  void actionWidget(int type,int option,int x,int y,int width,int height){
+   panel(x,y,width,height);cap(type==15?"power":"grid_2x2",type==15?"ENERGIA DO WINDOWS":"ATALHO DO WINDOWS",x,y);
+   if(type==16){
+    int id=Math.max(0,Math.min(shortcutNames.length-1,option));
+    icon(shortcutIcons[id],x+width/2-18,y+61,36);
+    btn(x+14,y+115,width-28,shortcutNames[id],shortcutCommands[id]);
+    return;
+   }
+   int column=(width-40)/2;
+   String[] labels={"Bloquear","Suspender","Reiniciar","Desligar"};
+   for(int i=0;i<4;i++)btn(x+14+(i%2)*(column+12),y+57+(i/2)*57,column,labels[i],shortcutCommands[i+5]);
+  }
+  void shortcuts(int mask){
+   if(mask==0){panel(78,60,708,406);txt("Nenhum atalho selecionado",98,108,18,soft);return;}
+   int slot=0,rows=(Integer.bitCount(mask)+2)/3;
+   int step=Math.min(139,406/rows),height=step-7;
+   for(int i=0;i<shortcutNames.length;i++){
+    if((mask&(1<<i))==0)continue;
+    int x=78+slot%3*240,y=60+slot/3*step;slot++;panel(x,y,228,height);icon(shortcutIcons[i],x+100,y+7,28);
+    p.setTextAlign(Paint.Align.CENTER);
+    text(shortcutNames[i],x+114,y+Math.min(height-8,80),16,i>=6&&i<=8&&!d.optBoolean("allowPower")?soft:white,true,222);
+    p.setTextAlign(Paint.Align.LEFT);new Hit(x,y,228,height,shortcutCommands[i]);}
   }
   void settings(){
    panel(78,60,468,406);cap("settings_2","PREFERÊNCIAS",78,60);
@@ -225,9 +558,24 @@ public class Deck extends Activity {
    btn(573,193,196,"Reconectar","reconnect");clock(558,269);
   }
   protected void onDraw(Canvas canvas){
-   super.onDraw(canvas);c=canvas;c.drawColor(0xff0d0a15);c.scale(getWidth()/800f,getHeight()/480f);hits.clear();
+   super.onDraw(canvas);c=canvas;c.drawColor(0xff0d0a15);c.scale(getWidth()/800f,getHeight()/480f);hits.clear();showClockSeconds=false;
    rect(0,0,64,480,0,0xff151021);
-   for(int i=0;i<9;i++){int y=5+52*i;if(page==i)rect(7,y,50,49,11,0xff8040e2);icon(nav[i],20,y+12,25);new Hit(2,y,60,51,"p"+i);}
+   if(customNavigation()){
+    if(page!=7)page=8;
+    int count=arr("screens").length();
+    customPage=Math.min(customPage,count-1);
+    int start=customPage/8*8;
+    for(int i=start;i<Math.min(start+8,count);i++){
+     int y=5+52*(i-start);
+     if(page==8&&i==customPage)rect(7,y,50,49,11,0xff8040e2);
+     JSONObject item=arr("screens").optJSONObject(i);
+     int index=item==null?8:item.optInt("icon",8);
+     icon(nav[Math.max(0,Math.min(nav.length-1,index))],20,y+12,25);
+     new Hit(2,y,60,51,"custom-"+i);
+    }
+    icon(nav[7],20,433,25);
+    new Hit(2,420,60,56,"p7");
+   }else for(int i=0;i<9;i++){int y=5+52*i;if(page==i)rect(7,y,50,49,11,0xff8040e2);icon(nav[i],20,y+12,25);new Hit(2,y,60,51,"p"+i);}
    icon("logo",77,8,44);text("DIAMOND",129,38,19,white,true,103);text("DECK",228,38,19,purple,true,62);stroke(296,19,296,42,1,line);
    text(titles[page],311,38,18,white,true,220);
    if(link!=null){
@@ -236,21 +584,19 @@ public class Deck extends Activity {
    }
    switch(page){
     case 0:widget(0,78,60);widget(1,318,60);widget(2,558,60);media(78,269);widget(3,558,269);break;
-    case 1:metric(78,60,0);metric(318,60,1);audio(558,60);panel(78,269,468,197);cap("cpu","PROCESSOS • CPU",78,269);
-     for(int i=0;i<4;i++){JSONArray a=arr("procs").optJSONArray(i);if(a!=null){text(a.optString(0),96,336+i*36,16,white,false,345);txt(a.optString(1)+"%",460,336+i*36,16,purple);}}
-     clock(558,269);break;
+    case 1:metric(78,60,0);metric(318,60,1);memory(558,60);processTable();break;
     case 2:media(78,60);audio(558,60);panel(78,269,228,197);cap("lightbulb","ILUMINAÇÃO RGB",78,269);txt("Não configurada",94,356,17,soft);
      panel(318,269,228,197);cap("sun","MONITOR",318,269);txt(num("bright","%"),336,366,32,white);
      if(d.isNull("bright"))txt("Sem controle detectado",333,416,15,soft);else bar(338,414,185,d.optInt("bright")/100f,"bright");
      clock(558,269);break;
-    case 3:shortcuts();break;
+    case 3:shortcuts(511);break;
     case 4:ai(78,60);panel(318,60,468,197);cap("brain_circuit","CODEX",318,60);
      for(int i=0;i<3;i++){JSONArray a=arr("codex").optJSONArray(i);if(a!=null){String label=a.optString(0).replace("5-hour","5 horas").replace("Weekly","Semanal");txt(label+"   "+a.optInt(1)+"%",333,132+i*47,16,white);if(a.optLong(2)>0)txt("Renova "+new SimpleDateFormat("dd/MM HH:mm",Locale.US).format(new Date(a.optLong(2))),585,132+i*47,15,soft);}}
      panel(78,269,468,197);cap("brain_circuit","CHATGPT",78,269);txt(arr("chatgpt").length()==0?"A conta não informou limites do ChatGPT.":"Consumo disponível no indicador acima.",95,359,17,soft);clock(558,269);break;
     case 5:calendar();break;
     case 6:metric(78,60,0);metric(318,60,1);audio(558,60);media(78,269);panel(558,269,228,197);cap("gamepad_2","JOGOS",558,269);btn(574,347,196,"Abrir Steam","steam");break;
     case 7:settings();break;
-    case 8:for(int i=0;i<6;i++)widget(i+4,78+240*(i%3),60+209*(i/3));break;
+    case 8:customScreen();break;
    }
   }
   public boolean onTouchEvent(MotionEvent e){
@@ -259,13 +605,27 @@ public class Deck extends Activity {
    if(down!=null&&down.slider()){drag=Math.max(0,Math.min(1,(x-down.r.left-5)/(down.r.width()-10)));invalidate();}
    if(act==1){
     if(down!=null&&down.slider()){int n=Math.round(drag*(down.cmd.equals("seek")?d.optInt("dur"):100));link.command(down.cmd+"="+n);}
-    else if(Math.abs(x-downX)>90&&Math.abs(y-downY)<70)page=(page+(x<downX?1:8))%9;
+    else if(Math.abs(x-downX)>90&&Math.abs(y-downY)<70){
+     if(customNavigation()&&page==8)action(x<downX?"screen-next":"screen-prev");
+     else if(!customNavigation())page=(page+(x<downX?1:8))%9;
+    }
     else if(down!=null&&down.r.contains(x,y))action(down.cmd);
    }
    if(act==1||act==3){down=null;drag=-1;invalidate();}
    return true;
   }
   void action(final String cmd){
+   if(cmd.startsWith("custom-")){
+    customPage=Integer.parseInt(cmd.substring(7));page=8;invalidate();return;
+   }
+   if(cmd.equals("screen-prev")||cmd.equals("screen-next")){
+    int count=arr("screens").length();
+    if(count>0)customPage=(customPage+count+(cmd.equals("screen-next")?1:-1))%count;
+    invalidate();return;
+   }
+   if(cmd.equals("sort-cpu")||cmd.equals("sort-ram")){
+    sortProcessesByRam=cmd.equals("sort-ram");invalidate();return;
+   }
    if(cmd.matches("p[0-8]")){page=cmd.charAt(1)-48;return;}
    if(cmd.equals("reconnect")){restart();return;}
    if(cmd.startsWith("set:")){

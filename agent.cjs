@@ -1,6 +1,8 @@
 const fs=require('fs'),path=require('path'),net=require('net'),http=require('http'),cp=require('child_process'),crypto=require('crypto'),nacl=require('tweetnacl')
 process.chdir(__dirname)
 const local=path.join(process.env.LOCALAPPDATA,'DiamondDeck'),file=n=>path.join(local,n),adb=process.env.DD_ADB||'adb'
+const gameMonitor=require('./games.cjs').createGameMonitor(file('presentmon.csv'))
+const {readLocation,weatherSnapshot,readHumidity}=require('./weather.cjs')
 fs.mkdirSync(local,{recursive:true})
 const log=t=>console.log(new Date().toISOString(),t)
 const win=require('./windows.cjs'),quota=require('./quota.cjs')
@@ -13,24 +15,88 @@ const usb=(...args)=>device?run(adb,['-s',device,...args]).then(r=>r.stdout.trim
 let state={events:[],chatgpt:[],codex:[]},art='',artKey='',
 layout=[0,1,2,3,5,4,0,1,2,3],wifiHost='',lastRead=0,link,tx,session,challenge,trusted=false,ackArt='',attempt=false
 if(fs.existsSync(file('layout.json')))layout=JSON.parse(fs.readFileSync(file('layout.json')))
+let screens=fs.existsSync(file('screens.json'))?JSON.parse(fs.readFileSync(file('screens.json'),'utf8')):null
+function validScreens(value){
+ return Array.isArray(value)&&value.length>0&&value.length<=12&&value.every(screen=>{
+  if(typeof screen?.name!=='string'||!screen.name.trim()||screen.name.length>32||!Array.isArray(screen.widgets)||screen.widgets.length>6)return false
+  if(screen.icon!==undefined&&(!Number.isInteger(screen.icon)||screen.icon<0||screen.icon>23))return false
+  const occupied=new Set()
+  return screen.widgets.every(tile=>{
+   if(!Array.isArray(tile)||!tile.every(Number.isInteger))return false
+   const [type,x,y,w,h]=tile
+   const option=tile[5]
+   if(tile.length!==5&&!(tile.length===6&&option>=0&&((type===9&&option<=65535)||(type>=13&&type<=14&&option<=26)||(type===16&&option<16)||([17,30].includes(type)&&option<=1)||(type===18&&option<=4095&&option.toString(2).replace(/0/g,'').length<=4))))return false
+   if(type<0||type>31||x<0||y<0||w<1||h<1||x+w>3||y+h>2)return false
+   for(let row=y;row<y+h;row++)for(let col=x;col<x+w;col++){
+    const cell=row*3+col
+    if(occupied.has(cell))return false
+    occupied.add(cell)
+   }
+   return true
+  })
+ })
+}
 if(fs.existsSync(file('wifi.txt')))wifiHost=fs.readFileSync(file('wifi.txt'),'utf8').trim()
 const every=(secs,fn)=>{let running=false;const job=async()=>{if(running)return;running=true;try{await fn()}catch(e){log(e.message)}finally{running=false}};job();setInterval(job,secs*1000)}
-let inflight
+let inflight,lastSample=0
+const performanceHistory=[]
 function snapshot(){
- if(!inflight)inflight=win.snapshot().then(r=>{
-  Object.assign(state,r.state)
+ if(!inflight)inflight=win.snapshot().then(async r=>{
+  const {foreground,...telemetry}=r.state
+  state.game=await gameMonitor(foreground)
+  Object.assign(state,telemetry)
+  const now=Date.now()
+  if(now-lastSample>=10000){
+   const percent=value=>Number.isFinite(value)?Math.round(Math.max(0,Math.min(100,value))):null
+   performanceHistory.push([now,percent(state.cpu),percent(state.gpu),percent(100*state.ramUsed/state.ramTotal)])
+   lastSample=now
+  }
+  while(performanceHistory.length&&performanceHistory[0][0]<now-300000)performanceHistory.shift()
+  state.performanceHistory=performanceHistory.map(([time,...series])=>[Math.round((now-time)/1000),...series])
   art=r.art;artKey=r.artKey;lastRead=Date.now()
  }).finally(()=>{inflight=null})
  return inflight
 }
 async function weather(){
- const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=-26.3044&longitude=-48.8487&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=America%2FSao_Paulo&forecast_days=5',{signal:AbortSignal.timeout(10000)})
- const {current:c,daily:d}=await r.json()
- state.weather=Math.round(c.temperature_2m)+'°'
- state.days=d.time.map((t,i)=>[t.slice(8)+'/'+t.slice(5,7),Math.round(d.temperature_2m_min[i])+'° / '+Math.round(d.temperature_2m_max[i])+'°',d.weather_code[i]])
+ state.conditions=await weatherSnapshot(readLocation(file('weather.json')))
+ const temp=state.conditions.current?.temperature_2m
+ state.weather=Number.isFinite(temp)?Math.round(temp)+'°':''
+ state.days=state.conditions.days
+}
+async function humidity(){
+ state.indoorHumidity=readHumidity(file('indoor-humidity.txt'))
+}
+function parseScreenState(report){
+ const screen=/\bmScreenOn\s*=\s*(true|false)\b/.exec(report)
+ if(screen)return screen[1]==='true'
+ const flags=/^\s*mPowerState=([A-Z_ ]+)\s*$/m.exec(report)
+ if(flags)return /\bSCREEN_ON_BIT\b/.test(flags[1])
+ const power=/\bmPowerState=(\d+)\b/.exec(report)
+ return power?Boolean(Number(power[1])&1):null
+}
+async function turnTabletScreenOff(){
+ const readScreen=async()=>parseScreenState(await usb('shell','dumpsys','power'))
+ const screen=await readScreen()
+ if(screen===null)throw Error('Estado da tela desconhecido')
+ if(!screen)return 'A tela do Diamond já está apagada'
+ // Android 4.0.3 supports KEYCODE_POWER. Only send it after confirming the display is on.
+ await usb('shell','input','keyevent','26')
+ for(let attempt=0;attempt<5;attempt++){
+  await new Promise(resolve=>setTimeout(resolve,300))
+  if(await readScreen()===false)return 'Tela do Diamond apagada'
+ }
+ throw Error('O Diamond não confirmou que a tela apagou')
+}
+let screenQueue=Promise.resolve()
+function queueScreenControl(action){
+ if(!['wake','screenoff'].includes(action))return localControl(action)
+ const pending=screenQueue.then(()=>localControl(action))
+ screenQueue=pending.catch(()=>{})
+ return pending
 }
 async function localControl(action){
  if(action==='wakepc'){await win.request('wakepc');return 'Monitor ativado'}
+ if(action==='screenoff')return turnTabletScreenOff()
  const name={wake:'WAKE',up:'LOUDER',down:'QUIETER'}[action]
  if(!name)throw Error('Ação inválida')
  const reply=await usb('shell','am','broadcast','-n','br.diamond.deck/.Wake','-a','br.diamond.deck.'+name)
@@ -57,6 +123,9 @@ async function control(cmd){
  else if(op==='out'&&Number.isInteger(n)&&state.outputs?.[n])await win.request('out='+n)
  else if(op==='bright'&&state.bright!=null&&Number.isInteger(n)&&n>=0&&n<=100)await win.request('bright='+n)
  else if(cmd==='calc')cp.spawn('calc.exe',[],{detached:true,stdio:'ignore'}).unref()
+ else if(cmd==='folder')cp.spawn('explorer.exe',['shell:Personal'],{detached:true,stdio:'ignore'}).unref()
+ else if(cmd==='notepad')cp.spawn('notepad.exe',[],{detached:true,stdio:'ignore'}).unref()
+ else if(Object.hasOwn(shortcutUrls,cmd))await run('rundll32.exe',['url.dll,FileProtocolHandler',shortcutUrls[cmd]])
  else if(cmd==='site')await run('rundll32.exe',['url.dll,FileProtocolHandler','https://www.google.com/'])
  else if(cmd==='steam')await run('rundll32.exe',['url.dll,FileProtocolHandler','steam://open/main'])
  else if(cmd==='editor')await run('rundll32.exe',['url.dll,FileProtocolHandler','http://127.0.0.1:18769/'])
@@ -66,11 +135,22 @@ async function control(cmd){
  }else throw Error('Controle indisponível')
  log('Comando '+op+' OK');await snapshot();send()
 }
+const shortcutUrls={
+ whatsapp:'https://web.whatsapp.com/',
+ spotify:'https://open.spotify.com/',
+ maps:'https://maps.google.com/',
+ email:'mailto:',
+ calendar:'https://calendar.google.com/'
+}
+const cityClocks=['America/Sao_Paulo','America/Manaus','America/Buenos_Aires','America/New_York','America/Los_Angeles','Europe/Lisbon','Europe/London','Europe/Paris','Africa/Johannesburg','Asia/Dubai','Asia/Tokyo','Australia/Sydney']
+.map(timeZone=>new Intl.DateTimeFormat('pt-BR',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}))
 function send(){
  if(!link||!session||link.destroyed||link.writableLength>100000)return
  state.idle=fs.existsSync(file('idle'))
  state.now=Date.now()
- const data={...state,layout,session,challenge,seq:++tx,live:Date.now()-lastRead<6500,artKey,art:ackArt!==artKey?art:'',notice:state.notice||''}
+ state.clockOffset=new Date(state.now).getTimezoneOffset()
+ state.worldTimes=cityClocks.map(clock=>clock.format(state.now))
+ const data={...state,layout,screens,session,challenge,seq:++tx,live:Date.now()-lastRead<6500,artKey,art:ackArt!==artKey?art:'',notice:state.notice||''}
  state.notice=''
  const nonce=crypto.randomBytes(24),cipher=nacl.secretbox(Buffer.from(JSON.stringify(data)),nonce,key),header=Buffer.alloc(4)
  header.writeUInt32BE(24+cipher.length)
@@ -112,20 +192,39 @@ const allowed=['index.html','deck.js','icons.js','logo.svg']
 const web=http.createServer((req,res)=>{
  if(req.headers.host!=='127.0.0.1:18769'){res.writeHead(403);return res.end()}
  const f=req.url==='/'?'index.html':req.url.slice(1)
+ if(f==='screens'&&req.method==='POST'&&req.headers.origin==='http://127.0.0.1:18769'&&req.headers['content-type']==='application/json'){
+  let body='', oversized=false
+  req.setEncoding('utf8');req.on('data',chunk=>{
+   if(body.length+chunk.length>8192)oversized=true
+   if(!oversized)body+=chunk
+  })
+  req.on('end',()=>{try{
+   if(oversized)throw Error()
+   const next=JSON.parse(body)
+   if(!validScreens(next))throw Error()
+   fs.writeFileSync(file('screens.tmp'),JSON.stringify(next))
+   fs.renameSync(file('screens.tmp'),file('screens.json'))
+   screens=next;send();res.end('ok')
+  }catch{res.writeHead(400);res.end()}})
+  return
+ }
  if(f==='layout'&&req.method==='POST'&&req.headers.origin==='http://127.0.0.1:18769'&&req.headers['content-type']==='application/json'){
  let b='';req.on('data',c=>{if(b.length<200)b+=c})
  req.on('end',()=>{try{const x=JSON.parse(b)
- if(!Array.isArray(x)||x.length!==10||!x.every(n=>Number.isInteger(n)&&n>=0&&n<=5))throw Error()
+ if(!Array.isArray(x)||x.length!==10||!x.every(n=>Number.isInteger(n)&&n>=0&&n<=6))throw Error()
  layout=x;fs.writeFileSync(file('layout.json'),JSON.stringify(x));send();res.end('ok')
  }catch{res.writeHead(400);res.end()}});return
  }
  if(f==='screen'&&req.method==='POST'&&req.headers.origin==='http://127.0.0.1:18769'&&req.headers['content-type']==='application/json'){
   const action=req.headers['x-deck-action']
-  if(!['wakepc','wake','up','down'].includes(action)){res.writeHead(400);return res.end()}
-  localControl(action).then(t=>res.end(t)).catch(()=>{res.writeHead(503);res.end('Verifique o cabo USB e a versão instalada')});return
+  if(!['wakepc','wake','screenoff','up','down'].includes(action)){res.writeHead(400);return res.end()}
+  res.setHeader('Content-Type','text/plain; charset=utf-8')
+  queueScreenControl(action).then(t=>res.end(t)).catch(e=>{
+   log(e.message);res.writeHead(503);res.end('Não foi possível executar o comando. Confira o cabo USB e o estado do tablet.')
+  });return
  }
- if(f==='status'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({layout,online:trusted,mode:state.link,live:Date.now()-lastRead<6500,
- sensors:['cpu','gpu','gt','ct','vol','mic','title','procs','codex','weather'].filter(k=>state[k]!=null&&state[k]!==''&&state[k]?.length!==0),cover:!!art}))}
+ if(f==='status'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({layout,screens,disks:(state.disks||[]).map(disk=>disk.name),online:trusted,mode:state.link,live:Date.now()-lastRead<6500,
+ sensors:['cpu','gpu','gt','ct','ramUsed','ramTotal','vol','mic','title','procs','codex','weather'].filter(k=>state[k]!=null&&state[k]!==''&&state[k]?.length!==0),cover:!!art}))}
  if(!allowed.includes(f)){res.writeHead(404);return res.end()}
  res.setHeader('Content-Type',f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.svg')?'image/svg+xml':'text/javascript; charset=utf-8')
  fs.createReadStream(f).pipe(res)
@@ -134,7 +233,8 @@ web.on('error',e=>{log(e.message);process.exit(1)})
 web.listen(18769,'127.0.0.1',()=>{
  every(1.6,async()=>{try{await snapshot()}finally{send()}})
  every(180,async()=>{try{state.codex=await quota()}catch{state.codex=[]}})
- every(1800,weather)
+ every(600,weather)
+ every(10,humidity)
  every(3,async()=>{
  if(link||attempt)return
  attempt=true

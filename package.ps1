@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $stage=Join-Path $PSScriptRoot ('build/bundle-'+[guid]::NewGuid().ToString('N'))
 New-Item -Type Directory -Force $stage,dist|Out-Null
-$files='DiamondDeck.exe','DiamondDeck.apk','build/host/DeckHost.exe','agent.cjs','windows.cjs','quota.cjs','Pair.ps1','README.md','package.json','package-lock.json','index.html','icons.js','deck.js','logo.svg','logo.png','inicio.png','LICENSE-Lucide'
+$files='DiamondDeck.exe','DiamondDeck.apk','build/host/DeckHost.exe','agent.cjs','windows.cjs','games.cjs','weather.cjs','quota.cjs','Pair.ps1','README.md','package.json','package-lock.json','index.html','icons.js','deck.js','logo.svg','logo.png','inicio.png','LICENSE-Lucide'
 Copy-Item -LiteralPath $files -Destination $stage
 Copy-Item (Get-Command node.exe).Source "$stage/node.exe"
 $ver=node -v
@@ -30,7 +30,7 @@ Push-Location $stage
 try {
  npm.cmd ci --omit=dev --no-fund --no-audit --ignore-scripts
  if($LASTEXITCODE){throw 'npm'}
- ./node.exe -e "require('sharp');require('tweetnacl');require('./windows.cjs');require('./quota.cjs')"
+ ./node.exe -e "require('sharp');require('tweetnacl');require('./windows.cjs');require('./quota.cjs');require('./games.cjs');require('./weather.cjs')"
  if($LASTEXITCODE){throw 'componentes'}
 }finally{Pop-Location}
 $zip="$stage.zip"
