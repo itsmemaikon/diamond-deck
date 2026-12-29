@@ -229,7 +229,10 @@ public class Deck extends Activity {
     int a=x+14+i*54;if(i==1)rect(a,y+137,46,46,23,active);
     icon(imgs[i],a+10,y+147,26,i==1?0xfffaf7ff:purple);new Hit(a,y+135,49,51,new String[]{"prev","playpause","next"}[i]);
    }
-   icon("volume_2",x+222,y+148,24);bar(x+260,y+160,132,d.optInt("vol")/100f,"vol");
+   boolean speakerMuted=d.optBoolean("muted");
+   icon(speakerMuted?"volume_x":"volume_2",x+222,y+148,24);
+   if(live()&&!d.isNull("muted"))new Hit(x+214,y+137,42,47,"speaker-mute");
+   bar(x+260,y+160,132,d.optInt("vol")/100f,"vol");
    txt(num("vol","%"),x+404,y+165,15,white);
   }
   void widget(int slot,int x,int y){
@@ -418,7 +421,9 @@ public class Deck extends Activity {
     int type=tile.optInt(0);
     if(type==10||type>=12){
      int left=78+240*tile.optInt(1),top=60+209*tile.optInt(2);
-     if(type==32)homeWidget(tile.optInt(5),left,top,(int)w,(int)h);
+     if(type>=44)mediaWidget(type,left,top,(int)w,(int)h);
+     else if(type>=33)compactWidget(type,left,top,(int)w,(int)h);
+     else if(type==32)homeWidget(tile.optInt(5),left,top,(int)w,(int)h);
      else if(type==10)performanceHistory(left,top,(int)w,(int)h);
      else if(type==12)systemOverview(left,top,(int)w,(int)h);
      else if(type<=14)diskWidget(type,tile.optInt(5),left,top,(int)w,(int)h);
@@ -446,6 +451,84 @@ public class Deck extends Activity {
      r.set(x+(r.left-sourceX)*scale,y+(r.top-sourceY)*scale,x+(r.right-sourceX)*scale,y+(r.bottom-sourceY)*scale);
     }
    }
+  }
+  void mediaWidget(int type,int x,int y,int width,int height){
+   String[] titles={"REPRODUZINDO AGORA","REPRODUÇÃO","PROGRESSO DA FAIXA","CAPA DA FAIXA","SAÍDA DE ÁUDIO","ÁLBUM E ARTISTA","APLICATIVO DE MÍDIA"};
+   String[] images={"music_2","play","audio_lines","music_2","headphones","music_2","monitor"};
+   panel(x,y,width,height);cap(images[type-44],titles[type-44],x,y);
+   int top=y+(height-197)/2,available=width-32;
+   String title=live()?str("title",""):"",artist=live()?str("artist",""):"";
+   if(type==44){
+    text(title.isEmpty()?"Nenhuma mídia":title,x+16,top+94,22,white,true,available);
+    text(artist,x+16,top+122,16,soft,false,available);return;
+   }
+   if(type==45){
+    String[] keys={"prev","playpause","next"};
+    String[] icons={"skip_back",d.optBoolean("playing")?"pause":"play","skip_forward"};
+    int size=Math.min(54,(width-40)/3),gap=6,start=x+(width-(3*size+2*gap))/2;
+    for(int i=0;i<3;i++){
+     int left=start+i*(size+gap);rect(left,top+77,size,size,12,i==1?active:side);
+     icon(icons[i],left+(size-26)/2,top+77+(size-26)/2,26,i==1?white:purple);
+     if(live())new Hit(left,top+77,size,size,keys[i]);
+    }
+    if(!live())txt("Sem conexão com o PC",x+16,top+162,14,soft);
+    return;
+   }
+   if(type==46){
+    int total=live()?d.optInt("dur"):0,at=live()?d.optInt("ms"):0;
+    text(total>0?ms(at)+" / "+ms(total):"Sem duração",x+16,top+94,20,white,true,available);
+    bar(x+20,top+126,width-40,total>0?at/(float)total:0,total>0&&d.optBoolean("seek")?"seek":"");
+    text(title,x+16,top+165,15,soft,false,available);return;
+   }
+   if(type==47){
+    int size=Math.min(126,Math.min(width-32,Math.max(40,height-55)));
+    int left=x+(width-size)/2,upper=y+height-size-12;
+    if(live()&&cover!=null){p.setColor(0xffffffff);c.drawBitmap(cover,null,new RectF(left,upper,left+size,upper+size),p);}
+    else{rect(left,upper,size,size,10,side);icon("music_2",left+size/3,upper+size/3,size/3);}
+    return;
+   }
+   if(type==48){
+    JSONArray outputs=arr("outputs");int selected=d.optInt("output",-1);
+    String name=live()?outputs.optString(selected,""):"";
+    text(name.isEmpty()?"Sem saída disponível":name,x+16,top+86,18,white,true,available);
+    if(live()&&outputs.length()>0)btn(x+14,top+110,available,"Trocar saída","outputs");
+    return;
+   }
+   String value=live()?str(type==49?"album":"source",""):"";
+   text(value.isEmpty()?"Indisponível":value,x+16,top+94,20,white,true,available);
+   text(type==49?artist:"Aplicativo de reprodução",x+16,top+124,15,soft,false,available);
+  }
+  void compactWidget(int type,int x,int y,int width,int height){
+   String[] titles={"TEMPERATURA DA CPU","TEMPERATURA DA GPU","RAM DISPONÍVEL","VOLUME DO WINDOWS","MICROFONE","BRILHO DO MONITOR","PRÓXIMO EVENTO","DATA ATUAL","HORA ATUAL","USO DA CPU","USO DA GPU"};
+   String[] images={"thermometer","thermometer","microchip","volume_2","mic","sun","calendar_days","calendar_days","clock_3","cpu","microchip"};
+   int index=type-33;panel(x,y,width,height);cap(images[index],titles[index],x,y);
+   int top=y+(height-197)/2;String value="—",detail="";
+   if(type==33||type==34){value=num(type==33?"ct":"gt"," °C");detail=type==33?"Processador":"Placa de vídeo";}
+   else if(type==35){
+    double total=d.optDouble("ramTotal",0),used=d.optDouble("ramUsed",-1);
+    if(live()&&total>0&&used>=0)value=String.format(new Locale("pt","BR"),"%.1f GiB",Math.max(0,total-used)/1073741824.0);
+    detail="Memória livre";
+   }else if(type==36||type==38){
+    String key=type==36?"vol":"bright",command=type==36?"vol":"bright";
+    if(live()&&!d.isNull(key))value=d.optInt(key)+"%";
+    text(value,x+16,top+96,34,white,true,width-32);
+    if(live()&&!d.isNull(key))bar(x+20,top+133,width-40,d.optInt(key)/100f,command);
+    txt(type==36?"Volume do PC":"Controle do monitor",x+16,top+174,15,soft);return;
+   }else if(type==37){
+    if(live()&&!d.isNull("mic")){
+     value=d.optBoolean("mic")?"Mudo":"Ativo";
+     btn(x+14,top+116,Math.min(width-28,220),"Alternar microfone","mic");
+    }
+    detail="Microfone do Windows";
+   }else if(type==39){
+    JSONArray events=arr("events"),event=events.optJSONArray(0);
+    if(live()&&event!=null){value=event.optString(1);detail=event.optString(0);}
+    else detail="Nenhum evento disponível";
+   }else if(type==40){value=time("dd/MM/yyyy");detail=time("EEEE");}
+   else if(type==41){value=time("HH:mm");detail="Horário local";}
+   else if(type==42||type==43){value=num(type==42?"cpu":"gpu","%");detail=type==42?"Processador":"Placa de vídeo";}
+   text(value,x+16,top+99,type==39?21:32,white,true,width-32);
+   text(detail,x+16,top+135,15,soft,false,width-32);
   }
   void homeWidget(int id,int x,int y,int width,int height){
    panel(x,y,width,height);cap("lightbulb","HOME ASSISTANT",x,y);
@@ -646,18 +729,24 @@ public class Deck extends Activity {
    txt("Open-Meteo",573,455,12,soft);
   }
   final String[] shortcutNames={"Calculadora","Abrir site","Editor do PC","Bloco + Calculadora","Alternar janelas","Bloquear PC","Suspender","Reiniciar","Desligar",
-   "Abrir pasta","Abrir Bloco de Notas","Abrir WhatsApp","Abrir Spotify","Abrir Maps","Abrir e-mail","Abrir Calendário"};
-  final String[] shortcutIcons={"calculator","globe","panels_top_left","command","keyboard","lock","moon","rotate_cw","power","folder_open","notebook_pen","message_circle","music_2","map","mail","calendar_days"};
+   "Abrir pasta","Abrir Bloco de Notas","Abrir WhatsApp","Abrir Spotify","Abrir Maps","Abrir e-mail","Abrir Calendário","Abrir Teams","Abrir Excel","Abrir Word","Abrir PowerPoint","Câmera (Windows)","Câmera (tablet ou celular)","Terminal (CMD)"};
+  final String[] shortcutIcons={"calculator","globe","panels_top_left","command","keyboard","lock","moon","rotate_cw","power","folder_open","notebook_pen","whatsapp","spotify","map","mail","calendar_days","teams","excel","word","powerpoint","camera","camera","terminal"};
   final String[] shortcutCommands={"calc","site","editor","macro","keys","lock","sleep","restart","shutdown",
-   "folder","notepad","whatsapp","spotify","maps","email","calendar"};
+   "folder","notepad","whatsapp","spotify","maps","email","calendar","teams","excel","word","powerpoint","camera-windows","camera-mobile","terminal"};
   void actionWidget(int type,int option,int x,int y,int width,int height){
-   panel(x,y,width,height);cap(type==15?"power":"grid_2x2",type==15?"ENERGIA DO WINDOWS":"ATALHO DO WINDOWS",x,y);
    if(type==16){
     int id=Math.max(0,Math.min(shortcutNames.length-1,option));
-    icon(shortcutIcons[id],x+width/2-18,y+61,36);
-    btn(x+14,y+115,width-28,shortcutNames[id],shortcutCommands[id]);
+    panel(x,y,width,height);
+    int size=Math.min(60,Math.min(width-36,height-62));
+    int center=x+width/2,top=y+(height-size-36)/2;
+    icon("shortcut_"+shortcutIcons[id],center-size/2,top,size);
+    p.setTextAlign(Paint.Align.CENTER);
+    text(shortcutNames[id],center,top+size+28,18,white,true,width-24);
+    p.setTextAlign(Paint.Align.LEFT);
+    new Hit(x,y,width,height,shortcutCommands[id]);
     return;
    }
+   panel(x,y,width,height);cap("power","ENERGIA DO WINDOWS",x,y);
    int column=(width-40)/2;
    String[] labels={"Bloquear","Suspender","Reiniciar","Desligar"};
    for(int i=0;i<4;i++)btn(x+14+(i%2)*(column+12),y+57+(i/2)*57,column,labels[i],shortcutCommands[i+5]);
@@ -668,9 +757,10 @@ public class Deck extends Activity {
    int step=Math.min(139,406/rows),height=step-7;
    for(int i=0;i<shortcutNames.length;i++){
     if((mask&(1<<i))==0)continue;
-    int x=78+slot%3*240,y=60+slot/3*step;slot++;panel(x,y,228,height);icon(shortcutIcons[i],x+100,y+7,28);
+    int x=78+slot%3*240,y=60+slot/3*step;slot++;panel(x,y,228,height);
+    int size=height<70?16:28;icon("shortcut_"+shortcutIcons[i],x+114-size/2,y+5,size);
     p.setTextAlign(Paint.Align.CENTER);
-    text(shortcutNames[i],x+114,y+Math.min(height-8,80),16,i>=6&&i<=8&&!d.optBoolean("allowPower")?soft:white,true,222);
+    text(shortcutNames[i],x+114,y+Math.min(height-5,80),height<70?12:16,i>=6&&i<=8&&!d.optBoolean("allowPower")?soft:white,true,222);
     p.setTextAlign(Paint.Align.LEFT);new Hit(x,y,228,height,shortcutCommands[i]);}
   }
   void settings(){
@@ -820,7 +910,15 @@ public class Deck extends Activity {
     }
     return;
    }
-   if(!live()){message("Verifique a conexão com o PC");return;}
+    if(cmd.equals("camera-mobile")){
+     try{
+      startActivity(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE));
+     }catch(ActivityNotFoundException e){
+      message("Câmera não encontrada neste dispositivo");
+     }catch(SecurityException e){message("A câmera não está disponível");}
+     return;
+    }
+    if(!live()){message("Verifique a conexão com o PC");return;}
    if(cmd.startsWith("ha=")){
     if(!d.optBoolean("homeOnline")){message("Home Assistant indisponível");return;}
     if(cmd.endsWith(",open")||cmd.endsWith(",close")||cmd.endsWith(",activate")){

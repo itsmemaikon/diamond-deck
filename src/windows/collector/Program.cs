@@ -169,7 +169,8 @@ class Program {
         double duration=tl.EndTime.TotalMilliseconds;
         double elapsed=playing?Math.Max(0,(DateTimeOffset.UtcNow-tl.LastUpdatedTime).TotalMilliseconds)*(info.PlaybackRate??1):0;
         s["playing"]=playing;s["seek"]=info.Controls.IsPlaybackPositionEnabled;
-        s["title"]=m.Title;s["artist"]=string.IsNullOrEmpty(m.Artist)?session.SourceAppUserModelId:m.Artist;
+          s["title"]=m.Title;s["artist"]=m.Artist??"";s["album"]=m.AlbumTitle??"";
+          s["source"]=MediaSourceName(session.SourceAppUserModelId);
         s["dur"]=(int)Math.Clamp(duration,0,int.MaxValue);
         s["ms"]=(int)Math.Clamp(tl.Position.TotalMilliseconds+elapsed,0,Math.Clamp(duration,0,int.MaxValue));
         string id=session.SourceAppUserModelId+"|"+m.Title+"|"+m.Artist+"|"+m.AlbumTitle;
@@ -183,6 +184,14 @@ class Program {
             }
         }
     }
+      static string MediaSourceName(string id){
+          if(string.IsNullOrWhiteSpace(id))return "";
+          foreach(var name in new[]{"Spotify","Chrome","Firefox","VLC","YouTube","Deezer","Tidal","MusicBee","foobar2000"})
+              if(id.Contains(name,StringComparison.OrdinalIgnoreCase))return name;
+          if(id.Contains("MSEdge",StringComparison.OrdinalIgnoreCase)||id.Contains("MicrosoftEdge",StringComparison.OrdinalIgnoreCase))return "Microsoft Edge";
+          if(id.Contains("ZuneMusic",StringComparison.OrdinalIgnoreCase))return "Media Player";
+          return id.Split('!')[0].Split('_')[0];
+      }
     static async Task Command(string cmd){
         var parts=cmd.Split('=');
         int n=parts.Length==2&&int.TryParse(parts[1],out int v)?v:-1;
@@ -198,11 +207,11 @@ class Program {
             return;
         }
         if(parts[0]=="out"&&n>=0&&n<outputs.Length){Output.Select(outputs[n]);return;}
-        if(cmd=="mic"||parts[0]=="vol"&&n>=0&&n<=100){
+          if(cmd=="mic"||cmd=="speaker-mute"||parts[0]=="vol"&&n>=0&&n<=100){
             using var devices=new MMDeviceEnumerator();
             using var endpoint=devices.GetDefaultAudioEndpoint(cmd=="mic"?DataFlow.Capture:DataFlow.Render,Role.Multimedia);
             var volume=endpoint.AudioEndpointVolume;
-            if(cmd=="mic")volume.Mute=!volume.Mute;
+              if(cmd=="mic"||cmd=="speaker-mute")volume.Mute=!volume.Mute;
             else volume.MasterVolumeLevelScalar=n/100f;
             return;
         }

@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s),ic=n=>icons[n]||'',pages=['Início','Hardware','Multimídia','Atalhos','IA','Agenda','Jogos','Configurações','Meu painel'],symbols='layout-dashboard cpu music-2 grid-2x2 brain-circuit calendar-days gamepad-2 settings-2 panels-top-left'.split(' ')
 const MAX_GRID_ROWS=12
 let renderedGridScreen=-1
-let page=8,playing=true,song=0,pos=82,volume=62,toast,output=false,mute=false
+let page=8,playing=true,song=0,pos=82,volume=62,toast,output=false,mute=false,speakerMuted=false
 let appearance={theme:0,mode:0,rotate:true,seconds:15},lastNavigation=Date.now()
 const systemAppearance=window.matchMedia('(prefers-color-scheme: light)')
 try{appearance={...appearance,...JSON.parse(localStorage.ddAppearance||'{}')}}catch{}
@@ -42,7 +42,7 @@ return card('<div class="line"><svg class="clock" viewBox="0 0 100 100"><circle 
 function ai(){return card(cap('brain-circuit','Uso de IA')+['Codex','ChatGPT'].map((n,i)=>'<div class="line" style="margin-top:17px">'+n+'<b>'+(i?42:28)+'%</b></div><div class="track"><div style="width:'+(i?42:28)+'%"></div></div>').join('')+'<small>Exemplo de consumo</small>','',4)}
 const cover='<svg class="cover" viewBox="0 0 100 100"><defs><linearGradient id="album" x2=".6" y2="1"><stop stop-color="#2d1259"/><stop offset=".62" stop-color="#bb62f8"/><stop offset="1" stop-color="#fda7de"/></linearGradient></defs><rect width="100" height="100" fill="url(#album)"/><circle cx="57" cy="43" r="25" fill="#ffdbf9"/><path d="M0 74L36 39L56 62L75 47L100 70V100H0" fill="#672e95"/><path d="M0 59L30 73L47 64L60 74L100 53V100H0" fill="#351457"/><path d="M0 79L33 86L76 71L100 81V100H0" fill="#1c0c33"/></svg>'
 const fmt=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
-function media(){return card('<div class="row" style="gap:16px">'+cover+'<div><div class="cap accent" style="font-size:10px;margin-bottom:3px">Spotify</div><div class="song">'+songs[song]+'</div><small>Estúdio Lunar</small></div><span class="spacer"></span>'+ic('audio-lines')+'</div><div class="row" style="margin:8px 0"><small id="pos">'+fmt(pos)+'</small><input aria-label="Posição" id="seek" type="range" max="216" value="'+pos+'" oninput="pos=+value;this.previousElementSibling.innerText=fmt(pos)"><small>3:36</small></div><div class="controls"><button aria-label="Anterior" onclick="skip(-1)">'+ic('skip-back')+'</button><button class="play" aria-label="Reproduzir ou pausar" onclick="playing=!playing;render()">'+ic(playing?'pause':'play')+'</button><button aria-label="Próxima" onclick="skip(1)">'+ic('skip-forward')+'</button><span class="spacer"></span>'+ic('volume-2')+'<input style="width:112px" aria-label="Volume" type="range" value="'+volume+'" oninput="volume=+value;this.nextElementSibling.innerText=value+String.fromCharCode(37)"><small style="width:33px">'+volume+'%</small></div>','wide')}
+function media(){return card('<div class="row" style="gap:16px">'+cover+'<div><div class="cap accent" style="font-size:10px;margin-bottom:3px">Spotify</div><div class="song">'+songs[song]+'</div><small>Estúdio Lunar</small></div><span class="spacer"></span>'+ic('audio-lines')+'</div><div class="row" style="margin:8px 0"><small id="pos">'+fmt(pos)+'</small><input aria-label="Posição" id="seek" type="range" max="216" value="'+pos+'" oninput="pos=+value;this.previousElementSibling.innerText=fmt(pos)"><small>3:36</small></div><div class="controls"><button aria-label="Anterior" onclick="skip(-1)">'+ic('skip-back')+'</button><button class="play" aria-label="Reproduzir ou pausar" onclick="playing=!playing;render()">'+ic(playing?'pause':'play')+'</button><button aria-label="Próxima" onclick="skip(1)">'+ic('skip-forward')+'</button><span class="spacer"></span><button aria-label="Alternar mudo do alto-falante" aria-pressed="'+speakerMuted+'" onclick="speakerMuted=!speakerMuted;render()">'+ic(speakerMuted?'volume-x':'volume-2')+'</button><input style="width:112px" aria-label="Volume" type="range" value="'+volume+'" oninput="volume=+value;this.nextElementSibling.innerText=value+String.fromCharCode(37)"><small style="width:33px">'+volume+'%</small></div>','wide')}
 function skip(n){song=(song+n+3)%3;pos=0;render()}
 function audio(){return card(cap('headphones','Áudio')+'<button style="width:100%;margin:15px 0 9px" onclick="mute=!mute;render()">'+ic('mic')+(mute?' Microfone mudo':' Microfone ativo')+'</button><button style="width:100%" onclick="output=!output;render()">'+ic(output?'speaker':'headphones')+(output?' Caixas de som':' Fones')+'</button>')}
 function agenda(){return card(cap('calendar-days','Google Agenda')+row('09:30','Reunião')+row('14:00','Projeto')+row('18:00','Treino'),'',5)}
@@ -56,18 +56,21 @@ opts.push('Relógio digital','Relógios mundiais','Agenda do dia')
 opts.push('FPS atual','Gráfico de frametime','FPS médio da sessão','1% low','Jogo em execução')
 opts.push('Temperatura agora','Nascer e pôr do sol','Índice UV','Qualidade do ar','Vento','Umidade','Aviso meteorológico')
 opts.push('Dispositivo Home Assistant')
+opts.push('Temperatura da CPU','Temperatura da GPU','RAM disponível','Volume do Windows','Microfone','Brilho do monitor','Próximo evento','Data atual','Hora atual','Uso da CPU','Uso da GPU')
+opts.push('Reproduzindo agora','Controles de reprodução','Progresso da faixa','Capa da faixa','Saída de áudio','Álbum e artista','Aplicativo de mídia')
 let homeSelected=[],homeEntities=[],homeSelectionError=''
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 let cities=[],cityZones=[]
 let diskNames=[]
 const iconNames=['Início','Hardware','Multimídia','Atalhos','IA','Agenda','Jogos','Configurações','Meu painel','Memória','Monitor','Fones','Microfone','Alto-falante','Volume','Clima','Iluminação','Mundo','Teclado','Código','Segurança','Energia','Wi-Fi','USB','Calculadora','Pasta','Bloco de Notas','Mensagens','Mapas','E-mail','Suspender','Reiniciar','Comando']
 symbols.push(...'microchip monitor headphones mic speaker volume-2 cloud-sun lightbulb globe keyboard code-xml lock power wifi usb calculator folder-open notebook-pen message-circle map mail moon rotate-cw command'.split(' '))
-const shortcutNames=['Calculadora','Abrir site','Editor do PC','Bloco + Calculadora','Alternar janelas','Bloquear PC','Suspender','Reiniciar','Desligar','Abrir pasta','Abrir Bloco de Notas','Abrir WhatsApp','Abrir Spotify','Abrir Maps','Abrir e-mail','Abrir Calendário']
-const shortcutIcons='calculator globe panels-top-left command keyboard lock moon rotate-cw power folder-open notebook-pen message-circle music-2 map mail calendar-days'.split(' ')
+const shortcutNames=['Calculadora','Abrir site','Editor do PC','Bloco + Calculadora','Alternar janelas','Bloquear PC','Suspender','Reiniciar','Desligar','Abrir pasta','Abrir Bloco de Notas','Abrir WhatsApp','Abrir Spotify','Abrir Maps','Abrir e-mail','Abrir Calendário','Abrir Teams','Abrir Excel','Abrir Word','Abrir PowerPoint','Câmera (Windows)','Câmera (tablet ou celular)','Terminal (CMD)']
+const shortcutIcons='calculator globe panels-top-left command keyboard lock moon rotate-cw power folder-open notebook-pen whatsapp spotify map mail calendar-days teams excel word powerpoint camera camera terminal'.split(' ')
+const shortcutIcon=name=>ic('shortcut-'+name)
 const widgetCategories=[
- ['Sistema',[12,0,1,6,8,10,11,13,14]],
- ['Mídia e áudio',[7,4]],
- ['Relógio e produtividade',[17,18,19,2,5]],
+ ['Sistema',[12,0,1,6,8,10,11,13,14,33,34,35,38,42,43]],
+ ['Mídia e áudio',[7,4,44,45,46,47,48,49,50,36,37]],
+ ['Relógio e produtividade',[17,18,19,2,5,39,40,41]],
  ['Jogos',[20,21,22,23,24]],
  ['Clima e ambiente',[25,26,27,28,29,30,31]],
  ['Casa inteligente',[32]],
@@ -115,18 +118,45 @@ function performanceCard(){
  return card(cap('cpu','Histórico de desempenho')+'<svg class="graph" viewBox="0 0 390 110" preserveAspectRatio="none" aria-label="Gráfico ilustrativo">'+paths.map((points,i)=>'<polyline points="'+points+'" fill="none" stroke="'+colors[i]+'" stroke-width="3" vector-effect="non-scaling-stroke"/>').join('')+'</svg><div class="line"><small>5 min atrás</small><small>'+legend+'</small><small>Agora</small></div>','history-card')
 }
 function uptimeCard(){return card(cap('clock-3','Tempo ligado')+'<div class="big stat">2d 4h</div><p>18 min</p><small>Desde a inicialização do Windows</small>')}
+const compactIcons={33:'thermometer',34:'thermometer',35:'microchip',36:'volume-2',37:'mic',38:'sun',39:'calendar-days',40:'calendar-days',41:'clock-3',42:'cpu',43:'microchip'}
+function compactCard(type){
+ const values={33:['61 °C','Sensor do processador'],34:['48 °C','Sensor da placa de vídeo'],35:['8,0 GiB','Memória livre'],
+  36:['62%','Volume do Windows'],37:['Ativo','Microfone do Windows'],38:['75%','Brilho do monitor'],
+  39:['Reunião de equipe','14:00 · Exemplo'],40:[new Date().toLocaleDateString('pt-BR'),'Data local'],
+  41:[new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),'Horário local'],42:['38%','Uso do processador'],43:['14%','Uso da placa de vídeo']}
+ const [value,detail]=values[type]
+ return card(cap(compactIcons[type],opts[type])+'<div class="song" style="margin-top:22px">'+value+'</div><small>'+detail+'</small>','system-card')
+}
+function mediaDetailCard(type){
+ const heading=cap('music-2',opts[type])
+ const demo=song=>'<div class="song" style="margin-top:20px">'+song+'</div>'
+ const control=(icon,label)=>'<button aria-label="'+label+'" onclick="notice(this.getAttribute(\'aria-label\'))">'+ic(icon)+'</button>'
+ let body=''
+ if(type===44)body=demo('Órbita')+'<small>Estúdio Lunar</small>'
+ if(type===45)body='<div class="controls" style="margin-top:30px">'+control('skip-back','Anterior')+control('play','Reproduzir')+control('skip-forward','Próxima')+'</div>'
+ if(type===46)body='<div class="big stat">1:22</div><div class="track"><div style="width:38%"></div></div><small>3:36 · Exemplo</small>'
+ if(type===47)body='<div style="display:flex;justify-content:center;margin-top:8px">'+cover+'</div>'
+ if(type===48)body=demo('Fones de ouvido')+'<button style="margin-top:12px" onclick="notice(\'Trocar saída\')">Trocar saída</button>'
+ if(type===49)body=demo('Álbum de exemplo')+'<small>Estúdio Lunar</small>'
+ if(type===50)body=demo('Spotify')+'<small>Aplicativo de reprodução</small>'
+ return card(heading+body,'system-card')
+}
 function diskCard(type,unit){
  const name=unit?String.fromCharCode(64+unit)+':':'Sistema'
  const body=type===13?'<div class="big stat">61%</div><div class="track"><div style="width:61%"></div></div><p>305 GiB usados · 195 GiB livres</p>':'<div class="system-values" style="grid-template-columns:repeat(2,1fr)"><div><b>Leitura</b><strong>18</strong><small>MiB/s</small></div><div><b>Gravação</b><strong>4</strong><small>MiB/s</small></div></div>'
  return card(cap('monitor',opts[type])+'<small>'+name+'</small>'+body,'system-card')
 }
 function tiles(mask=511){
- const buttons=shortcutNames.map((n,i)=>mask&(1<<i)?'<button class="tile" style="gap:4px;min-height:0;padding:5px" onclick="notice(this.innerText)">'+ic(shortcutIcons[i])+n+'</button>':'').filter(Boolean)
+ const buttons=shortcutNames.map((n,i)=>mask&(1<<i)?'<button class="tile" style="gap:4px;min-height:0;padding:5px" onclick="notice(this.innerText)">'+shortcutIcon(shortcutIcons[i])+n+'</button>':'').filter(Boolean)
  return '<div class="tiles" style="grid-template-rows:repeat('+Math.max(1,Math.ceil(buttons.length/3))+',minmax(0,1fr));gap:6px">'+(buttons.join('')||'<span>Selecione os atalhos no editor.</span>')+'</div>'
 }
 function actionCard(type,option){
+ if(type===16){
+  const id=option??0
+  return '<button class="individual-shortcut" onclick="notice(this.innerText)">'+shortcutIcon(shortcutIcons[id])+'<span>'+shortcutNames[id]+'</span></button>'
+ }
  const ids=type===15?[5,6,7,8]:[option??0]
- return card(cap(type===15?'power':'grid-2x2',type===15?'Energia do Windows':'Atalho do Windows')+'<div class="screen-actions" style="margin-top:16px;grid-template-columns:repeat('+Math.min(ids.length,2)+',1fr)">'+ids.map(id=>'<button onclick="notice(this.innerText)">'+ic(shortcutIcons[id])+' '+shortcutNames[id]+'</button>').join('')+'</div>')
+ return card(cap(type===15?'power':'grid-2x2',type===15?'Energia do Windows':'Atalho do Windows')+'<div class="screen-actions" style="margin-top:16px;grid-template-columns:repeat('+Math.min(ids.length,2)+',1fr)">'+ids.map(id=>'<button onclick="notice(this.innerText)">'+shortcutIcon(shortcutIcons[id])+' '+shortcutNames[id]+'</button>').join('')+'</div>')
 }
 function calendar(){let d=new Date(),y=d.getFullYear(),m=d.getMonth();return card(cap('calendar',d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))+'<div class="calendar">'+['D','S','T','Q','Q','S','S',...Array(new Date(y,m,1).getDay()).fill(''),...Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>i+1)].map(n=>'<span class="'+(n===d.getDate()?'chosen':'')+'">'+n+'</span>').join('')+'</div>','wide tall')}
 function gridRows(){
@@ -148,7 +178,7 @@ case 7:return settingsCard()
 case 8:return currentScreen().widgets.map(([type,x,y,w,h,mask],i)=>{
  const [width,height]=widgetSize(type)
  const scale=Math.min((240*w-12)/width,(209*h-12)/height)
- const indicator=type===32?homeCard(mask):type>=25?weatherCard(type,mask):type>=20?gameCard(type):type>=17?timeCard(type,mask):type===13||type===14?diskCard(type,mask):type===10||type===12?widgets[type]():'<div style="width:'+width*scale+'px;height:'+height*scale+'px"><div style="display:grid;width:'+width+'px;height:'+height+'px;transform-origin:top left;transform:scale('+scale+')">'+(type===9?tiles(mask):type>=15?actionCard(type,mask):widgets[type]())+'</div></div>'
+ const indicator=type>=44?mediaDetailCard(type):type>=33?compactCard(type):type===32?homeCard(mask):type>=25?weatherCard(type,mask):type>=20?gameCard(type):type>=17?timeCard(type,mask):type===13||type===14?diskCard(type,mask):type===10||type===12?widgets[type]():'<div style="width:'+width*scale+'px;height:'+height*scale+'px"><div style="display:grid;width:'+width+'px;height:'+height+'px;transform-origin:top left;transform:scale('+scale+')">'+(type===9?tiles(mask):type>=15?actionCard(type,mask):widgets[type]())+'</div></div>'
  return '<div class="editable-widget" onclick="addTarget=null;selectedWidget='+i+';go(8)" style="outline:'+(selectedWidget===i?'2px solid #ad79ff':'none')+';grid-column:'+(x+1)+' / span '+w+';grid-row:'+(y+1)+' / span '+h+'">'+indicator+'<button type="button" class="widget-move" draggable="true" title="Arrastar '+opts[type]+'" aria-label="Mover '+opts[type]+'" ondragstart="startWidgetDrag(event,'+i+')" ondragend="endWidgetDrag()" onclick="event.stopPropagation();selectedWidget='+i+';addTarget=null;go(8)">⠿</button><button type="button" class="widget-delete" title="Remover '+opts[type]+'" aria-label="Remover '+opts[type]+'" onclick="event.stopPropagation();removeWidget('+i+')">×</button></div>'
  }).join('')+Array.from({length:gridRows()*3},(_,cell)=>{
   const x=cell%3,y=Math.floor(cell/3)
@@ -313,16 +343,19 @@ function editScreens(){
  for(const [category,types] of widgetCategories){
   const options=document.createElement('optgroup');options.label=category
   for(const type of types)options.append(new Option(opts[type],type))
+  if(category==='Atalhos')shortcutNames.forEach((name,id)=>options.append(new Option('Individual · '+name,'shortcut:'+id)))
   picker.append(options)
  }
  if(previousTarget===picker.dataset.target&&[...picker.options].some(o=>o.value===previousType))picker.value=previousType
  label.append(picker);group.append(label)
  const add=button('Adicionar widget',()=>{
   if(picker.value==='')return
-  const type=+picker.value,[width,height]=widgetSize(type)
+  const shortcut=picker.value.startsWith('shortcut:')?Number(picker.value.slice(9)):null
+  const type=shortcut===null?+picker.value:16,[width,height]=widgetSize(type)
   const preferred=positions.find(p=>p[0]===target.x&&p[1]===target.y&&p[2]===Math.ceil(width/240)&&p[3]===Math.ceil(height/209)&&fits(p,-1))
   const tile=[type,...(preferred||free)]
   if(type===9||type===32)tile.push(0)
+  if(shortcut!==null)tile.push(shortcut)
   commit();currentScreen().widgets.push(tile);selectedWidget=currentScreen().widgets.length-1;addTarget=null
   refresh();revealWidget(selectedWidget)
  })
@@ -370,7 +403,7 @@ function editScreens(){
    label.append(input,document.createTextNode(city));list.append(label)
   })
  }
- if(type===16)select('Ação do Windows',shortcutNames.map((name,id)=>[id,name]),mask??0,id=>{commit();currentScreen().widgets[selectedWidget][5]=id;refresh()})
+ if(type===16)select('Ação do atalho',shortcutNames.map((name,id)=>[id,name]),mask??0,id=>{commit();currentScreen().widgets[selectedWidget][5]=id;refresh()})
  if(type===13||type===14){
   const units=[[0,'Unidade do sistema'],...diskNames.filter(name=>/^[A-Z]:$/i.test(name)).map(name=>[name.toUpperCase().charCodeAt(0)-64,name])]
   if(mask&&!units.some(([id])=>id===mask))units.push([mask,String.fromCharCode(64+mask)+': (indisponível)'])

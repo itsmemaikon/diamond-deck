@@ -23,6 +23,8 @@ O editor fica disponível em [http://127.0.0.1:18769/](http://127.0.0.1:18769/) 
 
 - Em **Telas e widgets**, crie, renomeie ou exclua telas.
 - Clique em **Adicionar widget** em uma célula livre. Escolha o tipo na lista agrupada e confirme a inclusão.
+- Em **Atalhos**, escolha uma opção **Individual** para colocar um único atalho na tela. O widget **Atalhos** continua disponível para reunir vários botões.
+- A coleção também oferece indicadores individuais de CPU, GPU e RAM, controles de áudio e brilho, data, hora e próximo evento.
 - Arraste pela alça para mover um widget. Selecione-o para ajustar tamanho e posição.
 - Cada tela comporta três colunas e até 12 linhas. Role verticalmente para acessar as linhas inferiores.
 - Em **Aplicativo**, ajuste tema, aparência e rotação. As alterações salvas no editor são enviadas ao tablet conectado.
@@ -34,10 +36,14 @@ O editor fica disponível em [http://127.0.0.1:18769/](http://127.0.0.1:18769/) 
 2. Informe o fuso horário principal. Para o clima, digite sua cidade e clique em **Buscar cidade**.
 3. Escolha o resultado com a região correta. A busca preenche latitude, longitude e fuso da previsão. Você também pode preencher esses campos manualmente.
 4. Para receber alertas do INMET, informe o código IBGE de sete dígitos do município brasileiro. Sem o código, a previsão continua disponível.
-5. Ajuste as cidades dos relógios mundiais, os intervalos e os links dos atalhos. Clique em **Salvar configurações**.
+5. Ajuste as cidades dos relógios mundiais, os intervalos e os links de Site e Mapas. Clique em **Salvar configurações**.
 6. Se necessário, informe os caminhos completos dos arquivos de agenda, umidade e jogos. Deixe-os vazios para usar a pasta padrão.
 
-A cidade do clima começa vazia quando não existe uma configuração anterior. A busca envia o nome informado ao Open-Meteo. Os links de atalhos aceitam HTTP e HTTPS, e o atalho de e-mail também aceita `mailto:`.
+A cidade do clima começa vazia quando não existe uma configuração anterior. A busca envia o nome informado ao Open-Meteo. Os links de Site e Mapas aceitam HTTP e HTTPS.
+
+WhatsApp, Spotify, e-mail, calendário, Teams, Excel, Word, PowerPoint e câmera do Windows abrem aplicativos registrados no menu Iniciar. Instale o aplicativo desejado no Windows para usar o atalho. E-mail e calendário procuram os aplicativos do Windows e podem usar o Outlook quando necessário. O Terminal abre o Prompt de Comando. A câmera do tablet ou celular abre a câmera do próprio dispositivo Android e funciona sem conexão com o PC.
+
+Os widgets individuais exibem um ícone ampliado e respondem ao toque em toda a área do cartão. Teams, Excel, Word e PowerPoint têm ícones próprios. Os ícones também aparecem no grupo de atalhos.
 
 Os temas, a aparência e a rotação salvos no editor são enviados ao tablet conectado. Ao alterar a ordem das cidades dos relógios mundiais, confira as cidades selecionadas nos widgets.
 

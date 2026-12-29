@@ -95,7 +95,7 @@ function showPreferences(panel){
  drawCities()
  heading('Links dos atalhos')
  const links={}
- for(const [key,label] of Object.entries({site:'Site',whatsapp:'WhatsApp',spotify:'Spotify',maps:'Mapas',email:'E-mail',calendar:'Calendário'}))
+  for(const [key,label] of Object.entries({site:'Site',maps:'Mapas'}))
   links[key]=field(label,draft.links[key])
  heading('Fontes locais')
  const sources={}
@@ -112,7 +112,7 @@ function showPreferences(panel){
   event.preventDefault();capture();submit.disabled=true
   const next={timeZone:timeZone.value.trim(),cities:citiesDraft,appearance:editorPreferences.appearance,
    allowPower:power.checked,sources:Object.fromEntries(Object.entries(sources).map(([k,v])=>[k,v.value.trim()])),
-   links:Object.fromEntries(Object.entries(links).map(([k,v])=>[k,v.value.trim()])),
+   links:{...draft.links,...Object.fromEntries(Object.entries(links).map(([k,v])=>[k,v.value.trim()]))},
    weatherMinutes:Number(weatherMinutes.value),quotaMinutes:Number(quotaMinutes.value),
    location:city.value.trim()?{city:city.value.trim(),latitude:lat.value===''?null:Number(lat.value),
     longitude:lon.value===''?null:Number(lon.value),timeZone:weatherZone.value.trim(),ibge:ibge.value.trim()}:null}

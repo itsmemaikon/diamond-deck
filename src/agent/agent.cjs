@@ -7,6 +7,7 @@ const local=path.join(process.env.LOCALAPPDATA,'DiamondDeck'),file=n=>path.join(
 let gameMonitor=require('./games.cjs').createGameMonitor(file('presentmon.csv'))
 const {weatherSnapshot,readHumidity,searchLocations}=require('./weather.cjs')
 const {createHomeAssistant,secretStore}=require('./home-assistant.cjs')
+const {launchWindowsApp,nativeCommands}=require('./windows-apps.cjs')
 fs.mkdirSync(local,{recursive:true})
 const {loadPreferences,savePreferences}=require('./preferences.cjs')
 let preferences=loadPreferences(file('preferences.json'),file('weather.json'))
@@ -41,8 +42,8 @@ function validScreens(value){
    if(!Array.isArray(tile)||!tile.every(Number.isInteger))return false
    const [type,x,y,w,h]=tile
    const option=tile[5]
-   if(tile.length!==5&&!(tile.length===6&&option>=0&&((type===9&&option<=65535)||(type>=13&&type<=14&&option<=26)||(type===16&&option<16)||(type===32&&option<=65535)||([17,30].includes(type)&&option<=1)||(type===18&&option<=4095&&option.toString(2).replace(/0/g,'').length<=4))))return false
-   if(type<0||type>32||x<0||y<0||w<1||h<1||x+w>3||y+h>12||h>2)return false
+   if(tile.length!==5&&!(tile.length===6&&option>=0&&((type===9&&option<=8388607)||(type>=13&&type<=14&&option<=26)||(type===16&&option<23)||(type===32&&option<=65535)||([17,30].includes(type)&&option<=1)||(type===18&&option<=4095&&option.toString(2).replace(/0/g,'').length<=4))))return false
+   if(type<0||type>50||x<0||y<0||w<1||h<1||x+w>3||y+h>12||h>2)return false
    for(let row=y;row<y+h;row++)for(let col=x;col<x+w;col++){
     const cell=row*3+col
     if(occupied.has(cell))return false
@@ -139,7 +140,7 @@ async function control(cmd){
   }else if(cmd==='wifi-off')wifiHost=''
   fs.writeFileSync(file('wifi.txt'),wifiHost);return
  }
- if(['prev','next','playpause','mic','lock'].includes(cmd))await win.request(cmd)
+ if(['prev','next','playpause','mic','speaker-mute','lock'].includes(cmd))await win.request(cmd)
  else if(op==='vol'&&Number.isInteger(n)&&n>=0&&n<=100)await win.request('vol='+n)
  else if(op==='seek'&&state.seek&&Number.isInteger(n)&&n>=0&&n<=state.dur)await win.request('seek='+n)
  else if(op==='out'&&Number.isInteger(n)&&state.outputs?.[n])await win.request('out='+n)
@@ -147,6 +148,7 @@ async function control(cmd){
  else if(cmd==='calc')cp.spawn('calc.exe',[],{detached:true,stdio:'ignore'}).unref()
  else if(cmd==='folder')cp.spawn('explorer.exe',['shell:Personal'],{detached:true,stdio:'ignore'}).unref()
  else if(cmd==='notepad')cp.spawn('notepad.exe',[],{detached:true,stdio:'ignore'}).unref()
+ else if(nativeCommands.has(cmd))await launchWindowsApp(cmd)
  else if(Object.hasOwn(preferences.links,cmd))await run('rundll32.exe',['url.dll,FileProtocolHandler',preferences.links[cmd]])
  else if(cmd==='site')await run('rundll32.exe',['url.dll,FileProtocolHandler',preferences.links.site])
  else if(cmd==='steam')await run('rundll32.exe',['url.dll,FileProtocolHandler','steam://open/main'])
@@ -207,7 +209,7 @@ function connect(host,port,mode){
  const [id,seq,cmd]=Buffer.from(clear).toString().split(':')
  if(id!==session||Number(seq)!==++rx||(!done&&cmd!=='hello'))return s.destroy()
  done=true;clearTimeout(timer);resolve(true)
- control(cmd).catch(e=>{log(e.message);state.notice='Comando indisponível';send()})
+ control(cmd).catch(e=>{log(e.message);state.notice=e.userMessage||'Comando indisponível';send()})
  }
  }catch(e){s.destroy()}
  })

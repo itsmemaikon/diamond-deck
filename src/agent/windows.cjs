@@ -48,7 +48,7 @@ function start(){
  return proc
 }
 function request(command){
- if(!/^(snapshot|playpause|next|prev|mic|lock|restart|sleep|shutdown|wakepc|(seek|vol|out|bright)=\d{1,10})$/.test(command))return Promise.reject(Error('Comando desconhecido'))
+ if(!/^(snapshot|playpause|next|prev|mic|speaker-mute|lock|restart|sleep|shutdown|wakepc|(seek|vol|out|bright)=\d{1,10})$/.test(command))return Promise.reject(Error('Comando desconhecido'))
  return new Promise((resolve,reject)=>{
   if(queue.length>=8)return reject(Error('Aguarde'))
   const proc=child||start()

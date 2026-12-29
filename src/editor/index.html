@@ -122,6 +122,8 @@ aside #publish{border-top:1px solid #443354;margin-top:18px;padding-top:10px}
 @media(max-width:1050px){#wrap{grid-template-columns:200px minmax(0,1fr)}aside{grid-column:2}#settings-nav{grid-row:1 / span 2}}
 @media(max-width:650px){#wrap{display:flex;flex-direction:column}#settings-nav,#frame,aside{width:100%}#settings-nav{position:static;max-height:300px}aside{flex:auto}}
 #grid.custom-grid{grid-template-rows:none;grid-auto-rows:197px;align-content:start;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#7956ac #171225;padding-right:3px;overscroll-behavior:contain}
+#screen .individual-shortcut{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--card);border:1px solid var(--line);color:var(--ink);font-size:18px;font-weight:600;padding:12px;text-align:center}
+#screen .individual-shortcut svg{width:60px;height:60px;color:var(--accent);flex:none}
 </style>
 <main><header><div><h1>Diamond Deck</h1><small>Editor de painéis</small></div><button onclick="document.getElementById('frame').requestFullscreen()">Tela cheia</button></header>
 <div id="wrap"><div id="frame"><div id="screen"><nav></nav><section><div class="bar"></div><div id="grid"></div></section><div hidden id="note"></div></div></div>

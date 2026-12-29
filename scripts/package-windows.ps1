@@ -13,7 +13,7 @@ New-Item -ItemType Directory -Force $stage, dist | Out-Null
 $files = @(
     'build/desktop/DiamondDeck.exe', 'build/tablet/DiamondDeck.apk', 'build/host/DeckHost.exe',
     'src/agent/agent.cjs', 'src/agent/windows.cjs', 'src/agent/games.cjs',
-    'src/agent/weather.cjs', 'src/agent/preferences.cjs', 'src/agent/quota.cjs', 'src/agent/home-assistant.cjs',
+    'src/agent/weather.cjs', 'src/agent/preferences.cjs', 'src/agent/quota.cjs', 'src/agent/home-assistant.cjs', 'src/agent/windows-apps.cjs',
     'src/agent/HomeAssistantSecret.ps1', 'src/editor/index.html', 'src/editor/deck.js',
     'src/editor/icons.js', 'src/editor/preferences.js', 'src/editor/themes.js', 'src/editor/assets/logo.svg',
     'src/editor/assets/logo.png', 'licenses/LICENSE-Lucide', 'README.md',
