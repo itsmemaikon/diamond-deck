@@ -21,3 +21,8 @@ Windows/bin/
 Windows/obj/
 *.pdb
 *.dll
+
+# Build outputs and local runtime state
+**/bin/
+**/obj/
+screens.json

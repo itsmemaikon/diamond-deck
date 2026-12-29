@@ -4,8 +4,13 @@
     "tweetnacl": "^1.0.3"
   },
   "name": "diamond-deck",
-  "version": "0.3.0",
+  "version": "0.4.2",
   "devDependencies": {
-    "lucide-static": "0.468.0"
+    "lucide-static": "0.468.0",
+    "playwright-core": "1.66.1"
+  },
+  "scripts": {
+    "test": "node tests/grid-test.cjs && node tests/contrast-test.cjs && node tests/home-assistant-test.cjs && node tests/preferences-test.cjs",
+    "test:ui": "node tests/settings-ui-test.cjs && node tests/scroll-ui-test.cjs && node tests/widget-picker-test.cjs && node tests/preferences-ui-test.cjs"
   }
 }

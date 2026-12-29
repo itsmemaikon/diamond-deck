@@ -1,0 +1,27 @@
+const {chromium}=require('playwright-core');
+const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({channel:'msedge'});try{
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:18769/');
+ await page.locator('#settings-nav').waitFor();
+ console.log('layout',await page.evaluate(()=>Object.fromEntries(['#wrap','#settings-nav','#frame','aside'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]]}))));
+ await page.getByRole('button',{name:'Tema e aparência'}).click();
+ assert.equal(await page.locator('#appearance-panel .theme-option').count(),6);
+ await page.getByRole('button',{name:'Rotação de páginas'}).click();
+ assert.equal(await page.locator('#rotation-panel input[type=number]').count(),1);
+ await page.getByRole('button',{name:'Home Assistant',exact:true}).click();
+ assert.equal(await page.locator('#home-form').isVisible(),true);
+ await page.locator('#settings-filter').fill('umidade');
+ assert.equal(await page.locator('.settings-link').count(),1);
+ await page.locator('.settings-link').click();
+ assert.equal(await page.locator('#catalog-panel button').count(),1);
+ await page.locator('#settings-filter').fill('');
+ await page.getByRole('button',{name:'Telas e widgets'}).click();
+ assert.equal(await page.locator('#editor').isVisible(),true);
+ const folder=page.locator('.settings-folder').filter({hasText:'Conexões'});
+ await folder.locator('summary').click();
+ assert.equal(await folder.evaluate(e=>e.open),false);
+ console.log('erros',errors);assert.deepEqual(errors,[]);
+ console.log('Navegação, filtro, acordeão e painéis aprovados.');
+ }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
