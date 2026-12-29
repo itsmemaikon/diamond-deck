@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "sharp": "^0.34.5",
+    "tweetnacl": "^1.0.3"
+  },
+  "name": "diamond-deck",
+  "version": "0.1.0",
+  "devDependencies": {
+    "lucide-static": "0.468.0"
+  }
+}
