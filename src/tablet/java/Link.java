@@ -56,6 +56,11 @@ final class Link extends Thread {
     sid=o.getString("session");
     if(!prefs.contains("key"))prefs.edit().putString("key",key).commit();
     ready=true;send(sid,"hello");
+    if(o.optBoolean("supportsMediaWidgets"))send(sid,"media-widgets");
+    if(o.optBoolean("supportsAiWidgets"))send(sid,"ai-widgets");
+    if(o.optBoolean("supportsSpotifyWidgets"))send(sid,"spotify-widgets");
+    if(o.optBoolean("supportsAgendaWidgets"))send(sid,"agenda-widgets");
+    if(o.optBoolean("supportsSpotifyArt"))send(sid,"spotify-art-v1");
    }
    if(!sid.equals(o.optString("session")))break;
    state=usb?"USB":"Wi-Fi";

@@ -13,8 +13,9 @@ function createGameMonitor(file){
   if(!line)return
   const row=fields(line)
   if(!header){
-   const names=row.map(v=>v.trim().replace(/^\uFEFF/,''))
-   header={pid:names.indexOf('ProcessID'),name:names.indexOf('Application'),ms:names.indexOf('MsBetweenPresents')}
+   const names=row.map(v=>v.trim().replace(/^\uFEFF/,'').toLowerCase())
+   const candidate={pid:names.indexOf('processid'),name:names.indexOf('application'),ms:names.indexOf('msbetweenpresents')}
+   if(Object.values(candidate).every(index=>index>=0))header=candidate
    return
   }
   const pid=Number(row[header.pid]),name=row[header.name],ms=Number(row[header.ms])
@@ -32,7 +33,26 @@ function createGameMonitor(file){
   session.recent.push(ms)
   if(session.recent.length>90)session.recent.shift()
  }
- return async function read(foreground,now=Date.now()){
+ function snapshot(foreground,now=Date.now(),strict=false){
+   let session=sessions.get(foreground?.pid)
+   if(!session||now-session.last>5000){
+    if(strict)return null
+    const recent=[...sessions.values()].filter(item=>now-item.last<=5000)
+    session=recent.length===1?recent[0]:null
+   }
+   if(!session)return null
+   const frames=session.recent.slice(-15)
+   const current=1000*frames.length/frames.reduce((a,b)=>a+b,0)
+   let remaining=Math.ceil(session.count/100),slowSum=0,slowCount=0
+   for(const [,bucket] of [...session.bins].sort((a,b)=>b[0]-a[0])){
+    const take=Math.min(bucket.count,remaining)
+    slowCount+=take;slowSum+=take*bucket.sum/bucket.count;remaining-=take
+    if(!remaining)break
+   }
+   return {title:session===sessions.get(foreground?.pid)&&foreground?.title?foreground.title:session.name.replace(/\.exe$/i,''),
+    fps:current,average:1000*session.count/session.sum,low:session.count>=100?1000*slowCount/slowSum:null,frames:session.recent}
+ }
+ async function read(foreground,now=Date.now(),strict=false){
   let handle
   try{
    handle=await fs.open(file,'r')
@@ -48,26 +68,15 @@ function createGameMonitor(file){
     if(remainder.length>8192)remainder=''
     for(const line of lines)add(line,stat.mtimeMs)
    }
-   let session=sessions.get(foreground?.pid)
-   if(!session||now-session.last>5000){
-    const recent=[...sessions.values()].filter(item=>now-item.last<=5000)
-    session=recent.length===1?recent[0]:null
-   }
-   if(!session)return null
-   const frames=session.recent.slice(-15)
-   const current=1000*frames.length/frames.reduce((a,b)=>a+b,0)
-   let remaining=Math.ceil(session.count/100),slowSum=0,slowCount=0
-   for(const [,bucket] of [...session.bins].sort((a,b)=>b[0]-a[0])){
-    const take=Math.min(bucket.count,remaining)
-    slowCount+=take;slowSum+=take*bucket.sum/bucket.count;remaining-=take
-    if(!remaining)break
-   }
-   return {title:session===sessions.get(foreground?.pid)&&foreground?.title?foreground.title:session.name.replace(/\.exe$/i,''),
-    fps:current,average:1000*session.count/session.sum,low:session.count>=100?1000*slowCount/slowSum:null,frames:session.recent}
+   return snapshot(foreground,now,strict)
   }catch(e){
    if(e.code==='ENOENT')reset('')
    return null
   }finally{await handle?.close()}
  }
+ read.pushLine=(line,now=Date.now())=>add(line,now)
+ read.snapshot=snapshot
+ read.reset=()=>reset('')
+ return read
 }
 module.exports={createGameMonitor}

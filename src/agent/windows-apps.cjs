@@ -34,7 +34,12 @@ function launch(exe,args,hidden=true){
  })
 }
 async function launchWindowsApp(command){
- if(command==='terminal')return launch('cmd.exe',[],false)
+ if(command==='terminal'){
+  // Start a normal console window from the interactive agent.
+  const script = "$ErrorActionPreference='Stop'; Start-Process -FilePath (Join-Path (Join-Path $env:SystemRoot 'System32') 'cmd.exe') -WindowStyle Normal"
+  try{return await execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:15000})}
+  catch(cause){const error=Error('Não foi possível abrir o Terminal (CMD)',{cause});error.userMessage=error.message;throw error}
+ }
  if(!Object.hasOwn(apps,command))throw Error('Aplicativo desconhecido')
  const id=resolveApp(command,await startApps())
  if(id)return launch('explorer.exe',['shell:AppsFolder\\'+id])

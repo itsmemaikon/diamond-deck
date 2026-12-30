@@ -4,13 +4,16 @@
     "tweetnacl": "^1.0.3"
   },
   "name": "diamond-deck",
-  "version": "0.4.8",
+  "version": "0.5.0",
   "devDependencies": {
+    "bootstrap-icons": "1.13.2",
     "lucide-static": "0.468.0",
     "playwright-core": "1.66.1"
   },
   "scripts": {
-    "test": "node tests/grid-test.cjs && node tests/contrast-test.cjs && node tests/home-assistant-test.cjs && node tests/preferences-test.cjs && node tests/windows-apps-test.cjs && node tests/shortcut-icons-test.cjs",
-    "test:ui": "node tests/settings-ui-test.cjs && node tests/scroll-ui-test.cjs && node tests/widget-picker-test.cjs && node tests/preferences-ui-test.cjs"
+    "test:lyrics": "node tests/lyrics-layout-test.cjs",
+    "test:portrait": "node tests/portrait-layout-test.cjs",
+    "test": "node tests/grid-test.cjs && node tests/contrast-test.cjs && node tests/home-assistant-test.cjs && node tests/preferences-test.cjs && node tests/windows-apps-test.cjs && node tests/shortcut-icons-test.cjs && node tests/shortcut-order-test.cjs && node tests/shortcut-links-test.cjs && node tests/presentmon-test.cjs && node tests/weather-test.cjs && node tests/ai-usage-test.cjs && node tests/spotify-test.cjs && node tests/google-calendar-test.cjs && node tests/time-zone-test.cjs && node tests/preview-layout-test.cjs",
+    "test:ui": "node tests/settings-ui-test.cjs && node tests/scroll-ui-test.cjs && node tests/widget-picker-test.cjs && node tests/preferences-ui-test.cjs && node tests/agenda-ui-test.cjs && node tests/interface-fixes-ui-test.cjs"
   }
 }

@@ -1,6 +1,9 @@
 const {spawn}=require('node:child_process')
 const path=require('node:path')
-const domains=new Set(['light','switch','fan','input_boolean','sensor','binary_sensor','climate','cover','scene'])
+const domains=new Set(['light','switch','fan','input_boolean','sensor','binary_sensor','climate','cover','scene','media_player'])
+const colorModes=new Set(['hs','xy','rgb','rgbw','rgbww'])
+const legacyLightColor=16
+const volumeSet=4
 const entityPattern=/^[a-z_]+\.[a-z0-9_]+$/
 const domainOf=id=>id.split('.')[0]
 const validEntity=id=>typeof id==='string'&&id.length<=128&&entityPattern.test(id)&&domains.has(domainOf(id))
@@ -48,9 +51,18 @@ function createHomeAssistant(store,fetcher=fetch){
   const modes=Array.isArray(a.supported_color_modes)?a.supported_color_modes:[]
   const brightness=domain==='light'&&(modes.some(m=>m!=='onoff'&&m!=='unknown')||number(a.brightness)!==null)
   const features=Number.isInteger(a.supported_features)?a.supported_features:0
-  return {entity:s.entity_id,name:short(a.friendly_name||s.entity_id,48),domain,state:short(s.state,32),
+  const volume=number(a.volume_level)
+  const rgb=a.rgb_color
+  const hasRgb=Array.isArray(rgb)&&rgb.length===3&&rgb.every(n=>Number.isInteger(n)&&n>=0&&n<=255)
+  const color=domain==='light'&&(modes.some(m=>colorModes.has(m))||colorModes.has(a.color_mode)||hasRgb||
+   (!modes.length&&(features&legacyLightColor)!==0))
+  const name=typeof a.friendly_name==='string'&&a.friendly_name.trim()?a.friendly_name:s.entity_id
+  return {entity:s.entity_id,name,domain,state:short(s.state,32),
    unit:short(a.unit_of_measurement||a.temperature_unit||'',12),
    level:brightness?(number(a.brightness)===null?0:Math.round(a.brightness*100/255)):null,
+   volume:domain==='media_player'&&(features&volumeSet)&&volume!==null&&volume>=0&&volume<=1?Math.round(volume*100):null,
+   color,
+   rgb:color&&hasRgb?rgb[0]*65536+rgb[1]*256+rgb[2]:null,
    target:domain==='climate'?number(a.temperature):null,
    min:domain==='climate'?number(a.min_temp):null,max:domain==='climate'?number(a.max_temp):null,
    step:domain==='climate'?number(a.target_temp_step):null,features}
@@ -122,6 +134,10 @@ function createHomeAssistant(store,fetcher=fetch){
   const toggle=['light','switch','fan','input_boolean'].includes(d)
   if(toggle&&['on','off'].includes(action))return [d,action==='on'?'turn_on':'turn_off',{}]
   if(d==='light'&&s.level!==null&&action==='level'&&Number.isInteger(value)&&value>=1&&value<=100)return [d,'turn_on',{brightness_pct:value}]
+  if(d==='light'&&s.color&&action==='color'&&Number.isInteger(value)&&value>=0&&value<=0xffffff)
+   return [d,'turn_on',{rgb_color:[value>>16,(value>>8)&255,value&255]}]
+  if(d==='media_player'&&(s.features&volumeSet)&&action==='volume'&&Number.isInteger(value)&&value>=0&&value<=100)
+   return [d,'volume_set',{volume_level:value/100}]
   if(d==='climate'&&action==='temperature'&&Number.isFinite(value)&&Number.isFinite(s.min)&&Number.isFinite(s.max)&&value>=s.min&&value<=s.max){
    const step=s.step>0?s.step:0.5
    if(Math.abs((value-s.min)/step-Math.round((value-s.min)/step))>0.001)throw Error('Temperatura fora do passo permitido')

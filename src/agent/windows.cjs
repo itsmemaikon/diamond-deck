@@ -19,9 +19,9 @@ function refreshDiskRates(){
   }).catch(()=>{diskRates.clear()})
 }
 let child,queue=[],previous=os.cpus(),lastImage='',image=''
-let collectorSettings={agenda:'',allowPower:false}
+let collectorSettings={allowPower:false}
 function configureSources(sources,allowPower){
- const next={agenda:sources.agenda||'',allowPower:allowPower===true}
+ const next={allowPower:allowPower===true}
  if(JSON.stringify(next)===JSON.stringify(collectorSettings))return
  collectorSettings=next
  if(child)child.kill()
@@ -30,7 +30,7 @@ function start(){
  const localHost=path.join(process.cwd(),'build','host','DeckHost.exe')
  const proc=spawn(fs.existsSync(localHost)?localHost:path.join(process.cwd(),'DeckHost.exe'),[],{
   windowsHide:true,stdio:['pipe','pipe','ignore'],
-  env:{...process.env,DD_AGENDA_FILE:collectorSettings.agenda,DD_ALLOW_POWER:collectorSettings.allowPower?'1':'0'}
+  env:{...process.env,DD_AGENT_PID:String(process.pid),DD_ALLOW_POWER:collectorSettings.allowPower?'1':'0'}
  })
  child=proc
  function stop(){
@@ -48,7 +48,7 @@ function start(){
  return proc
 }
 function request(command){
- if(!/^(snapshot|playpause|next|prev|mic|speaker-mute|lock|restart|sleep|shutdown|wakepc|(seek|vol|out|bright)=\d{1,10})$/.test(command))return Promise.reject(Error('Comando desconhecido'))
+ if(!/^(snapshot(?:-spectrum)?|spectrum|end-process-group=[0-9A-F]{64}|end-process=\d{1,10},\d{1,16}|out-device=[A-Za-z0-9_-]{1,250}|playpause|next|prev|mic|speaker-mute|lock|restart|sleep|shutdown|wakepc|(seek|vol|out|bright)=\d{1,10})$/.test(command))return Promise.reject(Error('Comando desconhecido'))
  return new Promise((resolve,reject)=>{
   if(queue.length>=8)return reject(Error('Aguarde'))
   const proc=child||start()
@@ -67,8 +67,8 @@ function cpu(){
  previous=now
  return total>0?Math.max(0,Math.min(100,100*(1-idle/total))):null
 }
-async function snapshot(){
- const {state}=await request('snapshot')
+async function snapshot(spectrum){
+ const {state}=await request(spectrum?'snapshot-spectrum':'snapshot')
  if(state.disks?.some(disk=>disk.read==null)){
   refreshDiskRates()
   state.disks=state.disks.map(disk=>disk.read==null?{...disk,...diskRates.get(disk.name.toUpperCase())}:disk)

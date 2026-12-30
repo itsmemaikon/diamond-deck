@@ -1,13 +1,17 @@
 const fs=require('node:fs')
-const names='calculator globe panels-top-left command keyboard lock moon rotate-cw power folder-open notebook-pen whatsapp spotify map mail calendar-days teams excel word powerpoint camera terminal'.split(' ')
-const brands=new Set(['whatsapp','spotify','teams','excel','word','powerpoint'])
-function thinIcon(svg){
- return svg.replace(/stroke-width="([\d.]+)"/g,(_,width)=>'stroke-width="'+(Number(width)*0.7).toFixed(2)+'"')
+const path=require('node:path')
+const directory=path.join(path.dirname(require.resolve('bootstrap-icons/package.json')),'icons')
+const names={
+ calculator:'calculator',globe:'globe','panels-top-left':'window-stack',command:'command',
+ keyboard:'keyboard',lock:'lock',moon:'moon','rotate-cw':'arrow-clockwise',power:'power',
+ 'folder-open':'folder2-open','notebook-pen':'journal-text',whatsapp:'whatsapp',spotify:'spotify',
+ map:'geo-alt',mail:'envelope','calendar-days':'calendar3',teams:'microsoft-teams',
+ excel:'file-earmark-excel',word:'file-earmark-word',powerpoint:'file-earmark-ppt',
+ camera:'camera',terminal:'terminal'
 }
 function shortcutIcons(){
- return Object.fromEntries(names.map(name=>{
-  const file=brands.has(name)?'src/editor/assets/'+name+'.svg':'node_modules/lucide-static/icons/'+name+'.svg'
-  return [name,thinIcon(fs.readFileSync(file,'utf8').replace(/<!--[\s\S]*?-->/g,''))]
- }))
+ return Object.fromEntries(Object.entries(names).map(([key,name])=>[
+  key,fs.readFileSync(path.join(directory,name+'.svg'),'utf8')
+ ]))
 }
-module.exports={thinIcon,shortcutIcons}
+module.exports={shortcutIcons}

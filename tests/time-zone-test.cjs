@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict')
+const {offsetMinutes}=require('../src/agent/time-zone.cjs')
+const sp='America/Sao_Paulo'
+assert.equal(offsetMinutes(sp,Date.parse('2026-12-30T18:22:00Z')),-180)
+assert.equal(offsetMinutes(sp,Date.parse('2018-12-30T18:22:00Z')),-120)
+assert.equal(offsetMinutes('America/New_York',Date.parse('2026-01-15T12:00:00Z')),-300)
+assert.equal(offsetMinutes('America/New_York',Date.parse('2026-07-15T12:00:00Z')),-240)
+assert.equal(offsetMinutes('Asia/Kathmandu',Date.parse('2026-07-15T12:00:00Z')),345)
+assert.equal(offsetMinutes('UTC',Date.parse('2026-07-15T12:00:00Z')),0)
+console.log('Fusos e deslocamentos aprovados.')

@@ -9,15 +9,26 @@ const deckThemes=[
 ]
 function deckPalette(index,light){
  const t=deckThemes[index]||deckThemes[0]
- if(!light)return {...t,ink:'#faf7ff',track:t.line,success:'#72e5ce',warning:'#ffdc80',danger:'#ff8798'}
  const mix=(a,b,f)=>{
   const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16)
   return '#'+[16,8,0].map(s=>Math.round(((x>>s)&255)*(1-f)+((y>>s)&255)*f).toString(16).padStart(2,'0')).join('')
  }
- return {...t,bg:mix(t.bg,'#ffffff',.95),side:mix(t.side,'#ffffff',.88),
+ function seriesColor(hex,turn){
+  const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255)
+  const [r,g,b]=rgb,max=Math.max(...rgb),min=Math.min(...rgb),d=max-min
+  let h=d===0?0:max===r?((g-b)/d)%6:max===g?(b-r)/d+2:(r-g)/d+4
+  h=((h*60+turn)%360+360)%360
+  const s=.76,l=light?.24:.76,c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2
+  const v=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x]
+  return '#'+v.map(n=>Math.round((n+m)*255).toString(16).padStart(2,'0')).join('')
+ }
+ const withStatus=p=>({...p,success:p.accent,warning:mix(p.accent,p.secondary,.55),danger:p.secondary,
+  seriesCpu:p.accent,seriesGpu:seriesColor(p.accent,120),seriesRam:seriesColor(p.accent,240)})
+ if(!light)return withStatus({...t,ink:'#faf7ff',track:t.line})
+ return withStatus({...t,bg:mix(t.bg,'#ffffff',.95),side:mix(t.side,'#ffffff',.88),
   card:mix(t.card,'#ffffff',.96),line:mix(t.line,'#ffffff',.72),
   accent:mix(t.active,'#121522',.38),secondary:mix(t.active,'#121522',.30),
   soft:mix(t.bg,'#ffffff',.30),active:mix(t.active,'#121522',.22),
-  ink:'#171522',track:mix(t.line,'#ffffff',.32),success:'#06634f',warning:'#855000',danger:'#ad2442'}
+  ink:'#171522',track:mix(t.line,'#ffffff',.32)})
 }
 if(typeof module!=='undefined'&&module.exports){module.exports=deckThemes;module.exports.palette=deckPalette}

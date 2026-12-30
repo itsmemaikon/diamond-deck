@@ -10,13 +10,13 @@ $adb=(Get-Command adb.exe -ErrorAction SilentlyContinue).Source
 if(!$adb){$adb=(Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Google.PlatformTools*" -Filter adb.exe -Recurse | Select-Object -First 1).FullName}
 if(!$adb){throw 'Instale o Android Platform Tools e abra novamente o PowerShell.'}
 $devices=@(& $adb devices | Where-Object {$_ -match '^[^:\s]+\s+device\s*$'} | ForEach-Object {($_ -split '\s+')[0]})
-if($devices.Count -ne 1){throw 'Conecte apenas um tablet autorizado por USB e verifique adb devices.'}
+if($devices.Count -ne 1){throw 'Conecte apenas um dispositivo autorizado por USB e verifique adb devices.'}
 $id=$devices[0]
 $dir=Join-Path $env:LOCALAPPDATA 'DiamondDeck'
 New-Item -ItemType Directory -Force $dir | Out-Null
 $target=Join-Path $dir 'device.txt'
 if((Test-Path $target) -and (Get-Content $target -Raw).Trim() -ne $id){throw 'Ja existe outro dispositivo configurado neste perfil.'}
-if((Read-Host "Confirmar o tablet USB $id para controlar este PC? Digite SIM") -ne 'SIM'){return}
+if((Read-Host "Confirmar o dispositivo USB $id para controlar este PC? Digite SIM") -ne 'SIM'){return}
 if(Test-Path DiamondDeck.apk){
  & $adb -s $id install -r --no-streaming DiamondDeck.apk
  if($LASTEXITCODE -ne 0){throw 'Falha na instalacao do APK.'}

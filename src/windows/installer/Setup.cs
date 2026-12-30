@@ -6,7 +6,7 @@ using System.IO;
 using System.IO.Compression;
 
 class Setup {
-    static string Destination = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Diamond Deck","0.4.8");
+    static string Destination = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Diamond Deck","0.5.0");
     static void Shortcut(Environment.SpecialFolder location,string name,string args,string key) {
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic link=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(location),name+".lnk"));
@@ -42,14 +42,14 @@ class Setup {
                 MessageBox.Show("Use Sair no menu da bandeja do Diamond Deck antes de instalar.","Diamond Deck");
                 return 1;
             }
-            if(MessageBox.Show("Instalar Diamond Deck 0.4.8 neste perfil? O programa inclui o agente local e o APK. O pareamento USB requer ADB.","Diamond Deck",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 1;
+            if(MessageBox.Show("Instalar Diamond Deck 0.5.0 neste perfil? O programa inclui o agente local e o APK. O pareamento USB requer ADB.","Diamond Deck",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 1;
             Extract(Destination);
             Shortcut(Environment.SpecialFolder.Programs,"Diamond Deck","",null);
-            Shortcut(Environment.SpecialFolder.Programs,"Acender tablet","--wake","Ctrl+Alt+D");
+            Shortcut(Environment.SpecialFolder.Programs,"Acender dispositivo","--wake","Ctrl+Alt+D");
             if(MessageBox.Show("Iniciar o Diamond Deck ao entrar no Windows?","Diamond Deck",MessageBoxButtons.YesNo)==DialogResult.Yes)
                 Shortcut(Environment.SpecialFolder.Startup,"Diamond Deck","",null);
             if(!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DiamondDeck","device.txt"))){
-                MessageBox.Show("Conecte o tablet por USB e execute Pair.ps1 no PowerShell nesta pasta. Confira o identificador antes de confirmar o pareamento.","Diamond Deck");
+                MessageBox.Show("Conecte o dispositivo por USB e execute Pair.ps1 no PowerShell nesta pasta. Confira o identificador antes de confirmar o pareamento.","Diamond Deck");
                 Process.Start("explorer.exe","\""+Destination+"\"");
             }else Process.Start(Path.Combine(Destination,"DiamondDeck.exe"));
             return 0;

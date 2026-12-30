@@ -49,7 +49,7 @@ function validatePreferences(v){
   appearance={theme:a.theme,mode:a.mode,rotate:a.rotate,seconds:interval(a.seconds,3,3600)}
  }
  const sources={}
- for(const key of ['agenda','humidity','games']){
+ for(const key of ['humidity','games']){
   const value=String(v.sources?.[key]||'').trim()
   if(value&&(value.length>260||value.includes('\0')||!path.win32.isAbsolute(value)||!/^([a-z]:[\\/])/i.test(value)))
    throw Error('Informe um caminho absoluto do Windows para '+key)

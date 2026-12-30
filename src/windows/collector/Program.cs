@@ -17,10 +17,84 @@ class Program {
     static Dictionary<int,(string name,double ms)> previous=new();
     static long last;
     static object[] processes=[];
+    static int processCount, processGroupCount;
+    static object?[][] processCatalog=[];
+    static Dictionary<string,(int pid,long started)[]> processBatches=new(StringComparer.Ordinal);
+    const string EndProcessGroupPrefix="end-process-group=";
+    static readonly int SessionId=Process.GetCurrentProcess().SessionId;
+    static readonly int AgentPid=int.TryParse(Environment.GetEnvironmentVariable("DD_AGENT_PID"),out int agentPid)?agentPid:-1;
+    static readonly string WindowsDirectory=Environment.GetFolderPath(Environment.SpecialFolder.Windows)+Path.DirectorySeparatorChar;
+    [DllImport("kernel32.dll", SetLastError=true)]
+    [return:MarshalAs(UnmanagedType.Bool)]
+    static extern bool IsProcessCritical(IntPtr handle,[MarshalAs(UnmanagedType.Bool)] out bool critical);
+
+    static (int category,bool canEnd) ProcessType(Process proc){
+        try{
+            if(proc.SessionId!=SessionId)return (2,false);
+            string? path=proc.MainModule?.FileName;
+            if(path==null||path.StartsWith(WindowsDirectory,StringComparison.OrdinalIgnoreCase))return (2,false);
+            bool allowed=proc.Id!=Environment.ProcessId&&proc.Id!=AgentPid&&
+                !proc.ProcessName.StartsWith("DiamondDeck",StringComparison.OrdinalIgnoreCase)&&
+                IsProcessCritical(proc.Handle,out bool critical)&&!critical;
+            return (proc.MainWindowHandle==IntPtr.Zero?1:0,allowed);
+        }catch{return (2,false);}
+    }
+
+    static void EndProcess(string target){
+        var fields=target.Split(',');
+        if(fields.Length!=2||!int.TryParse(fields[0],out int pid)||pid<=0||
+            !long.TryParse(fields[1],out long started)||started<=0)throw new ArgumentException();
+        using var proc=OpenEndableProcess(pid,started);
+        proc.Kill();
+        cycle=0;
+        if(!proc.WaitForExit(2000))throw new TimeoutException();
+    }
+
+    static Process OpenEndableProcess(int pid,long started){
+        var proc=Process.GetProcessById(pid);
+        try{
+            _=proc.Handle;
+            if(new DateTimeOffset(proc.StartTime).ToUnixTimeMilliseconds()!=started||!ProcessType(proc).canEnd)
+                throw new InvalidOperationException();
+            return proc;
+        }catch{
+            proc.Dispose();
+            throw;
+        }
+    }
+
+    static object EndProcessGroup(string token){
+        if(!processBatches.Remove(token,out var targets))return new {ended=0,requested=0};
+        var terminating=new List<Process>(targets.Length);
+        try{
+            foreach(var (pid,started) in targets){
+                Process? proc=null;
+                try{
+                    proc=OpenEndableProcess(pid,started);
+                    proc.Kill();
+                    terminating.Add(proc);
+                    proc=null;
+                }catch(ArgumentException){}
+                catch(InvalidOperationException){}
+                catch(System.ComponentModel.Win32Exception){}
+                finally{proc?.Dispose();}
+            }
+            long deadline=Environment.TickCount64+2000;
+            int ended=terminating.Count(proc=>proc.WaitForExit((int)Math.Max(0,deadline-Environment.TickCount64)));
+            return new {ended,requested=targets.Length};
+        }finally{
+            foreach(var proc in terminating)proc.Dispose();
+            cycle=0;
+        }
+    }
+    static Dictionary<string,List<object?[]>> processInstances=new();
     static object[] processesByRam=[];
     static string[] outputs=[];
+    static string OutputKey(string id) => Convert.ToBase64String(Encoding.UTF8.GetBytes(id))
+        .TrimEnd('=').Replace('+','-').Replace('/','_');
     static int cycle;
     static int? brightness;
+    static AudioSpectrum? spectrum;
     static int? MonitorBrightness(int? value=null){
         try{
             string cls=value.HasValue?"WmiMonitorBrightnessMethods":"WmiMonitorBrightness";
@@ -52,42 +126,73 @@ class Program {
         try {
             while(await Console.In.ReadLineAsync() is string line){
                 try {
-                    if(line=="snapshot")await Snapshot();
+                    if(line=="snapshot"||line=="snapshot-spectrum")await Snapshot(line=="snapshot-spectrum");
+                    else if(line=="spectrum")Write(new {bands=spectrum?.Read()??Array.Empty<int>()});
+                    else if(line.StartsWith(EndProcessGroupPrefix,StringComparison.Ordinal))
+                        Write(EndProcessGroup(line[EndProcessGroupPrefix.Length..]));
                     else {await Command(line);Write(new {ok=true});}
                 }catch(Exception e){Write(new {error=e.GetType().Name});}
             }
-        } finally {hardware.Close();}
+        } finally {spectrum?.Dispose();hardware.Close();}
     }
     static void Processes(){
         var now=Environment.TickCount64;
         var next=new Dictionary<int,(string name,double ms)>();
-        var sums=new Dictionary<string,(double? cpu,long? ram)>(StringComparer.OrdinalIgnoreCase);
+        var sums=new Dictionary<string,(double? cpu,long? ram,List<object?[]> instances,int category)>(StringComparer.OrdinalIgnoreCase);
+        int count=0;
         foreach(var proc in Process.GetProcesses()){
             using(proc){
                 if(proc.Id==0)continue;
+                count++;
                 string name;
                 try{name=proc.ProcessName;}catch{continue;}
-                var (cpu,ram)=sums.GetValueOrDefault(name);
+                double? cpu=null;
+                long? ram=null, started=null;
                 try{
                     double ms=proc.TotalProcessorTime.TotalMilliseconds;
                     next[proc.Id]=(name,ms);
                     if(previous.TryGetValue(proc.Id,out var old)&&old.name==name&&now>last&&ms>=old.ms)
-                        cpu=(cpu??0)+(ms-old.ms)*100/(now-last)/Environment.ProcessorCount;
+                        cpu=(ms-old.ms)*100/(now-last)/Environment.ProcessorCount;
                 }catch{}
-                try{ram=(ram??0)+proc.WorkingSet64;}catch{}
-                if(cpu.HasValue||ram.HasValue)sums[name]=(cpu,ram);
+                try{ram=proc.WorkingSet64;}catch{}
+                try{started=new DateTimeOffset(proc.StartTime).ToUnixTimeMilliseconds();}catch{}
+                var group=sums.GetValueOrDefault(name);
+                var instances=group.instances??new List<object?[]>();
+                var (category,canEnd)=ProcessType(proc);
+                instances.Add(new object?[]{proc.Id,RoundCpu(cpu),ram,started,canEnd&&started.HasValue});
+                sums[name]=(cpu.HasValue?(group.cpu??0)+cpu:group.cpu,
+                    ram.HasValue?(group.ram??0)+ram:group.ram,instances,group.instances==null?category:Math.Min(group.category,category));
             }
         }
+        var batches=new Dictionary<string,(int pid,long started)[]>(StringComparer.Ordinal);
+        processCatalog=sums.Select(p=>{
+            var targets=p.Value.instances.Where(instance=>instance[4] is true)
+                .Select(instance=>(pid:(int)instance[0]!,started:(long)instance[3]!))
+                .OrderBy(target=>target.pid).ToArray();
+            string? token=null;
+            if(targets.Length>0){
+                // The token changes when the eligible PIDs or their start times change.
+                var identities=JsonSerializer.SerializeToUtf8Bytes(targets.Select(target=>new long[]{target.pid,target.started}));
+                token=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(identities));
+                batches[token]=targets;
+            }
+            return new object?[]{p.Key,RoundCpu(p.Value.cpu),p.Value.ram,p.Value.instances.Count,p.Value.category,token,targets.Length};
+        }).ToArray();
+        processBatches=batches;
         processes=TopProcesses(false);
         processesByRam=TopProcesses(true);
+        processInstances=sums.ToDictionary(p=>p.Key,p=>p.Value.instances);
+        processCount=count;
+        processGroupCount=sums.Count;
         previous=next;last=now;
 
+        static double? RoundCpu(double? cpu) => cpu is double value?Math.Round(value,1):null;
         object[] TopProcesses(bool byRam) => sums
             .Where(p=>byRam?p.Value.ram.HasValue:p.Value.cpu.HasValue)
             .OrderByDescending(p=>byRam?p.Value.ram:p.Value.cpu)
             .ThenBy(p=>p.Key,StringComparer.OrdinalIgnoreCase)
-            .Take(4)
-            .Select(p=>new object?[]{p.Key,p.Value.cpu is double cpu?Math.Round(cpu,1):null,p.Value.ram})
+            .Take(10)
+            .Select(p=>new object?[]{p.Key,RoundCpu(p.Value.cpu),p.Value.ram,p.Value.instances.Count,p.Value.category})
             .ToArray();
     }
     static float? Read(IHardware hw,SensorType type,params string[] names){
@@ -99,8 +204,9 @@ class Program {
         }
         return type==SensorType.Temperature?sensors.FirstOrDefault()?.Value:null;
     }
-    static async Task Snapshot(){
-        var s=new Dictionary<string,object?> {["allowPower"]=PowerAllowed,["playing"]=false,["seek"]=false,["ms"]=0,["dur"]=0,["title"]="",["artist"]="",["mic"]=null,["vol"]=null,["outputs"]=Array.Empty<string>(),["output"]=-1,["bright"]=null};
+    static async Task Snapshot(bool showSpectrum){
+        if(!showSpectrum){spectrum?.Dispose();spectrum=null;}
+        var s=new Dictionary<string,object?> {["allowPower"]=PowerAllowed,["spectrum"]=Array.Empty<int>(),["playing"]=false,["seek"]=false,["ms"]=0,["dur"]=0,["title"]="",["artist"]="",["mic"]=null,["vol"]=null,["outputs"]=Array.Empty<string>(),["output"]=-1,["bright"]=null};
         var window=GetForegroundWindow();
         if(window!=IntPtr.Zero){
             GetWindowThreadProcessId(window,out uint pid);
@@ -126,37 +232,37 @@ class Program {
         s["bright"]=brightness;
         s["procs"]=processes;
         s["procsRam"]=processesByRam;
+        s["procCount"]=processCount;
+        s["procGroupCount"]=processGroupCount;
+        s["procInstances"]=processInstances;
+        s["procCatalog"]=processCatalog;
         s["disks"]=Disks.Read();
         try{
             using var devices=new MMDeviceEnumerator();
             using var speaker=devices.GetDefaultAudioEndpoint(DataFlow.Render,Role.Multimedia);
             s["vol"]=(int)Math.Round(speaker.AudioEndpointVolume.MasterVolumeLevelScalar*100);
             s["muted"]=speaker.AudioEndpointVolume.Mute;
+            if(showSpectrum){
+                try{
+                    if(spectrum?.DeviceId!=speaker.ID){
+                        spectrum?.Dispose();
+                        spectrum=null;
+                        spectrum=new AudioSpectrum(speaker);
+                    }
+                    s["spectrum"]=spectrum.Read();
+                }catch{ s["spectrum"]=Array.Empty<int>(); }
+            }else s["spectrum"]=Array.Empty<int>();
             var names=new List<string>();var ids=new List<string>();
             foreach(var device in devices.EnumerateAudioEndPoints(DataFlow.Render,DeviceState.Active)){
                 using(device){names.Add(device.FriendlyName);ids.Add(device.ID);}
             }
-            outputs=ids.ToArray();s["outputs"]=names;s["output"]=ids.IndexOf(speaker.ID);
+            outputs=ids.ToArray();s["outputs"]=names;s["outputKeys"]=ids.Select(OutputKey).ToArray();s["output"]=ids.IndexOf(speaker.ID);
             using var mic=devices.GetDefaultAudioEndpoint(DataFlow.Capture,Role.Multimedia);
             s["mic"]=mic.AudioEndpointVolume.Mute;
         }catch{}
-        if(cycle++%40==0){
-            try{s["events"]=Events();}catch{s["events"]=Array.Empty<object>();}
-            try{s["todayEvents"]=Events(true);}catch{s["todayEvents"]=Array.Empty<object>();}
-        }
+        cycle++;
         try{await Media(s);}catch{manager=null;}
         Write(new {state=s});
-    }
-    static object[] Events(bool todayOnly=false){
-        var file=Environment.GetEnvironmentVariable("DD_AGENDA_FILE");
-        if(string.IsNullOrWhiteSpace(file))file=Path.Combine(data,"agenda.ics");
-        if(!File.Exists(file)||new FileInfo(file).Length>4_000_000)return [];
-        var cal=Ical.Net.Calendar.Load(File.ReadAllText(file));
-        if(cal==null)return [];
-        var today=DateTime.Now;
-        return cal.Events.Where(e=>e.DtStart!=null).Select(e=>new{t=e.DtStart!.AsUtc.ToLocalTime(),e.Summary})
-         .Where(e=>e.t>=today&&(!todayOnly||e.t.Date==today.Date)).OrderBy(e=>e.t).Take(todayOnly?4:2)
-         .Select(e=>new[]{e.t.ToString(todayOnly?"HH:mm":"dd/MM HH:mm"),e.Summary??"Evento"}).ToArray();
     }
     static async Task Media(Dictionary<string,object?> s){
         manager??=await Manager.RequestAsync();
@@ -194,6 +300,7 @@ class Program {
       }
     static async Task Command(string cmd){
         var parts=cmd.Split('=');
+        if(parts.Length==2&&parts[0]=="end-process"){EndProcess(parts[1]);return;}
         int n=parts.Length==2&&int.TryParse(parts[1],out int v)?v:-1;
         if(cmd=="wakepc"){if(SetThreadExecutionState(2)==0)throw new Exception();return;}
         if(cmd=="lock"){if(!LockWorkStation())throw new Exception();return;}
@@ -207,6 +314,12 @@ class Program {
             return;
         }
         if(parts[0]=="out"&&n>=0&&n<outputs.Length){Output.Select(outputs[n]);return;}
+        if(parts[0]=="out-device"&&parts.Length==2){
+            var id=Array.Find(outputs,output=>OutputKey(output)==parts[1]);
+            if(id==null)throw new InvalidOperationException("Saída de áudio indisponível");
+            Output.Select(id);
+            return;
+        }
           if(cmd=="mic"||cmd=="speaker-mute"||parts[0]=="vol"&&n>=0&&n<=100){
             using var devices=new MMDeviceEnumerator();
             using var endpoint=devices.GetDefaultAudioEndpoint(cmd=="mic"?DataFlow.Capture:DataFlow.Render,Role.Multimedia);

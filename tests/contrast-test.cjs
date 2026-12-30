@@ -10,7 +10,8 @@ function contrast(a,b){
 }
 for(let i=0;i<themes.length;i++)for(const light of [false,true]){
  const p=themes.palette(i,light)
- for(const fg of ['ink','soft','accent','secondary','success','warning','danger'])
+ assert.equal(p.success,p.accent,`${p.name}: destaque de sucesso deve acompanhar o tema`)
+ for(const fg of ['ink','soft','accent','secondary','success','warning','danger','seriesCpu','seriesGpu','seriesRam'])
   for(const bg of ['bg','side','card'])
    assert.ok(contrast(p[fg],p[bg])>=4.5,`${p.name} ${light?'Claro':'Escuro'}: ${fg} sobre ${bg}`)
  assert.ok(contrast('#ffffff',p.active)>=4.5,`${p.name}: texto sobre seleção`)
