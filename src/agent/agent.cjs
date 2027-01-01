@@ -19,7 +19,9 @@ const {launchWindowsApp,nativeCommands}=require('./windows-apps.cjs')
 fs.mkdirSync(local,{recursive:true})
 const {loadPreferences,savePreferences}=require('./preferences.cjs')
 let preferences=loadPreferences(file('preferences.json'),file('weather.json'))
-const home=createHomeAssistant(secretStore(file('home-assistant.dpapi')))
+let tvConfig=null
+try{tvConfig=JSON.parse(fs.readFileSync(file('tv-control.json'),'utf8'))}catch{}
+const home=createHomeAssistant(secretStore(file('home-assistant.dpapi')),fetch,tvConfig)
 const log=t=>console.log(new Date().toISOString(),t)
 const win=require('./windows.cjs'),quota=require('./quota.cjs')
 const aiUsage=require('./ai-usage.cjs').createAiUsage(local,{store:secretStore(file('ai-api.dpapi'))})
@@ -274,7 +276,7 @@ async function control(cmd){
   return
  }
  if(op==='ha'){
-  const match=/^(\d{1,5}),(on|off|level|temperature|open|close|stop|activate|volume|color)(?:,(-?\d+(?:\.\d+)?))?$/.exec(v||'')
+  const match=/^(\d{1,5}),(on|off|level|temperature|open|close|stop|activate|volume|color|tv_ligar|tv_desligar|tv_volume_mais|tv_volume_menos|tv_tv|tv_hdmi|tv_netflix|tv_youtube|tv_prime|tv_disney|tv_hbo)(?:,(-?\d+(?:\.\d+)?))?$/.exec(v||'')
   if(!match)throw Error('Comando doméstico inválido')
   await home.action(Number(match[1]),match[2],match[3]===undefined?undefined:Number(match[3]))
   send();return

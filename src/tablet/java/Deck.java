@@ -287,6 +287,7 @@ public class Deck extends Activity {
    }
    if(cmd.startsWith("spotify-detail:"))return "Detalhes do item do Spotify";
    if(cmd.startsWith("rain-page:"))return "Página da previsão";
+   if(cmd.startsWith("tv-controls:"))return "Controles da TV";
    if(cmd.startsWith("ha="))return "Controle do Home Assistant · "+cmd.substring(cmd.indexOf(',')+1).replace(',', ' ');
    if(cmd.startsWith("ha-volume:"))return "volume do dispositivo";
    if(cmd.startsWith("ha-color:"))return "Escolher cor da luz";
@@ -1523,6 +1524,16 @@ public class Deck extends Activity {
    if(pages>1)text((page+1)+"/"+pages,boxLeft+boxWidth-32,stateBaseline,11,soft,false,26);
    int stateWidth=boxWidth-10-(pages>1?32:0);
    String state=item.optString("state","unavailable"),domain=item.optString("domain");
+   if(item.optBoolean("tvControls")){
+    boolean connected=live()&&d.optBoolean("homeOnline");
+    String label=state.equals("off")||state.equals("standby")?"Desligada":state.equals("unavailable")||state.equals("unknown")?"Sem leitura":"Ligada";
+    text(connected?label:"Indisponível",boxLeft+5,stateBaseline,13,soft,false,stateWidth);
+    int bx=x+16,by=y+height-57,bw=width-32;
+    rect(bx,by,bw,43,9,line);rect(bx+1,by+1,bw-2,41,8,card);
+    text("Controles da TV",bx+8,by+27,15,white,true,bw-16);
+    if(connected)new Hit(bx,by,bw,43,"tv-controls:"+id);
+    return;
+   }
    if(!live()||!d.optBoolean("homeOnline")||state.equals("unavailable")||state.equals("unknown")){
     text("Indisponível",boxLeft+5,stateBaseline,13,soft,false,stateWidth);return;
    }
@@ -2580,6 +2591,19 @@ public class Deck extends Activity {
        item.optString("state").matches("unknown|unavailable")){message("Luz indisponível");return;}
     HomeColorPicker.show(Deck.this,item.optString("name"),item.optInt("rgb",0xffffff),card,line,white,soft,purple,
      new HomeColorPicker.Listener(){public void apply(int rgb){action("ha="+id+",color,"+rgb);}});
+    return;
+   }
+   if(cmd.startsWith("tv-controls:")){
+    final int id;
+    try{id=Integer.parseInt(cmd.substring(12));}catch(NumberFormatException e){return;}
+    if(!live()||!d.optBoolean("homeOnline")){message("Home Assistant indisponível");return;}
+    final String[] labels={"Ligar","Desligar","Volume +","Volume −","Entrada TV","Entrada HDMI","Netflix","YouTube","Prime Video","Disney+","HBO Max"};
+    final String[] verbs={"tv_ligar","tv_desligar","tv_volume_mais","tv_volume_menos","tv_tv","tv_hdmi","tv_netflix","tv_youtube","tv_prime","tv_disney","tv_hbo"};
+    new AlertDialog.Builder(Deck.this).setTitle("Controles da TV")
+     .setItems(labels,new DialogInterface.OnClickListener(){public void onClick(DialogInterface dialog,int i){
+      if(live()&&d.optBoolean("homeOnline"))link.command("ha="+id+","+verbs[i]);
+      else message("Home Assistant indisponível");
+     }}).setNegativeButton("Fechar",null).show();
     return;
    }
    if(cmd.startsWith("ha=")){

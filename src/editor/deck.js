@@ -542,7 +542,9 @@ function homeCard(id){
  const label=!available?(slot?'Indisponível':''):volume?'Volume · '+(entity.volume==null?'sem leitura':entity.volume+'%'):
   (({on:'Ligado',off:'Desligado',open:'Aberto',closed:'Fechado'})[state]||state)+(entity.level==null?'':' · '+entity.level+'%')
  let controls='',colorButton=''
- if(volume){
+ if(entity?.tvControls){
+  controls='<div class="home-actions"><span>Controles da TV</span></div>'
+ }else if(volume){
   controls='<div class="home-volume" style="--volume:'+ (entity.volume??0)+'%">'+meterTrack(entity.volume??0)+'</div>'
  }else if(available&&entity.domain==='light'){
   const swatch=Number.isInteger(entity.rgb)?'<span aria-hidden="true" style="--swatch:#'+entity.rgb.toString(16).padStart(6,'0')+'"></span>':''
